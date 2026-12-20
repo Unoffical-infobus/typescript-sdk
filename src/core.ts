@@ -1,0 +1,222 @@
+import { createApiError, InfobusError, InfobusParseError } from './errors';
+
+/** Язык интерфейсных строк. Данные сервер не локализует — см. README. */
+export type Lang = 'ru' | 'kk' | 'en';
+
+/** Значение query-параметра. `undefined` — параметр не отправляется. */
+export type QueryValue = string | number | boolean | undefined;
+
+/** Минимальная форма `Response`, которой пользуется клиент. */
+export interface FetchResponseLike {
+  ok: boolean;
+  status: number;
+  headers?: { get(name: string): string | null };
+  text(): Promise<string>;
+}
+
+/** Запрос, который клиент делает через `fetch`. */
+export interface FetchRequestInit {
+  method?: string;
+  headers?: Record<string, string>;
+  body?: string;
+  signal?: AbortSignal;
+}
+
+/**
+ * Реализация HTTP-транспорта.
+ *
+ * Совпадает с глобальным `fetch` из Node 18+ и браузера, но описан уже: так
+ * подменять транспорт в тестах и воркерах можно одним объектом, без MSW.
+ */
+export type FetchLike = (url: string, init?: FetchRequestInit) => Promise<FetchResponseLike>;
+
+/** Настройки клиента. Все поля необязательны. */
+export interface InfobusConfig {
+  /** База API. По умолчанию `https://infobus.kz`. */
+  baseUrl?: string;
+  /** Таймаут одного запроса в миллисекундах. По умолчанию `15000`; `0` — без таймаута. */
+  timeoutMs?: number;
+  /** Язык, который модули подставляют в запросы. По умолчанию `ru`. */
+  lang?: Lang;
+  /** Свой транспорт: тесты, воркеры, прокси. По умолчанию `globalThis.fetch`. */
+  fetch?: FetchLike;
+}
+
+const DEFAULT_BASE_URL = 'https://infobus.kz';
+const DEFAULT_TIMEOUT_MS = 15_000;
+const LANGUAGES: readonly Lang[] = ['ru', 'kk', 'en'];
+
+/**
+ * Транспортный слой: собирает URL, ходит в сеть, поднимает ошибки.
+ *
+ * Модули эндпоинтов получают готовый `HttpCore` и не занимаются ни fetch, ни
+ * таймаутами, ни разбором ошибок:
+ *
+ * ```ts
+ * export function getRouteAmount(core: HttpCore, cityId: number): Promise<number> {
+ *   return core.get<number>(`/cities/${cityId}/routeamount`);
+ * }
+ * ```
+ */
+export class HttpCore {
+  readonly config: {
+    baseUrl: string;
+    timeoutMs: number;
+    lang: Lang;
+    fetch: FetchLike;
+  };
+
+  constructor(config: InfobusConfig = {}) {
+    const baseUrl = normalizeBaseUrl(config.baseUrl ?? DEFAULT_BASE_URL);
+
+    const timeoutMs = config.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+    if (!Number.isFinite(timeoutMs) || timeoutMs < 0) {
+      throw new TypeError(`timeoutMs must be a non-negative number, got ${String(config.timeoutMs)}`);
+    }
+
+    const lang = config.lang ?? 'ru';
+    if (!LANGUAGES.includes(lang)) {
+      throw new TypeError(`lang must be one of ${LANGUAGES.join(', ')}, got ${String(config.lang)}`);
+    }
+
+    this.config = {
+      baseUrl,
+      timeoutMs,
+      lang,
+      fetch: config.fetch ?? defaultFetch(),
+    };
+  }
+
+  /**
+   * Собирает абсолютный URL. Значения кодируются через `URLSearchParams`,
+   * `undefined` пропускается: так модуль может передать `{ lang }` и не думать,
+   * задан ли язык.
+   */
+  url(path: string, query?: Record<string, QueryValue>): string {
+    const normalizedPath = path.startsWith('/') ? path : `/${path}`;
+    const params = new URLSearchParams();
+
+    if (query) {
+      for (const [key, value] of Object.entries(query)) {
+        if (value === undefined) {
+          continue;
+        }
+        params.append(key, String(value));
+      }
+    }
+
+    const search = params.toString();
+    return search.length > 0
+      ? `${this.config.baseUrl}${normalizedPath}?${search}`
+      : `${this.config.baseUrl}${normalizedPath}`;
+  }
+
+  /** GET + `JSON.parse`. Не-2xx → {@link InfobusApiError}, битый JSON → {@link InfobusParseError}. */
+  async get<T>(path: string, query?: Record<string, QueryValue>): Promise<T> {
+    const url = this.url(path, query);
+    const response = await this.send(url, 'GET');
+    const body = await readBody(response);
+
+    if (!response.ok) {
+      throw createApiError(response.status, url, body);
+    }
+
+    try {
+      return JSON.parse(body) as T;
+    } catch (error) {
+      throw new InfobusParseError(`Response from ${url} is not valid JSON`, { cause: error });
+    }
+  }
+
+  /**
+   * POST с телом `application/x-www-form-urlencoded` (контракт `POST /statistic/add`).
+   * Тело ответа не разбирается: сервис отвечает `{}`.
+   */
+  async postForm(
+    path: string,
+    payload: Record<string, string | number | undefined>,
+  ): Promise<void> {
+    const url = this.url(path);
+    const body = new URLSearchParams();
+
+    for (const [key, value] of Object.entries(payload)) {
+      if (value === undefined) {
+        continue;
+      }
+      body.append(key, String(value));
+    }
+
+    const response = await this.send(url, 'POST', {
+      headers: { 'content-type': 'application/x-www-form-urlencoded; charset=UTF-8' },
+      body: body.toString(),
+    });
+    const text = await readBody(response);
+
+    if (!response.ok) {
+      throw createApiError(response.status, url, text);
+    }
+  }
+
+  private async send(
+    url: string,
+    method: string,
+    extra?: { headers?: Record<string, string>; body?: string },
+  ): Promise<FetchResponseLike> {
+    const { fetch, timeoutMs } = this.config;
+    const controller = new AbortController();
+    const timer =
+      timeoutMs > 0 ? setTimeout(() => controller.abort(), timeoutMs) : undefined;
+
+    try {
+      return await fetch(url, {
+        method,
+        headers: { accept: 'application/json', ...extra?.headers },
+        ...(extra?.body === undefined ? {} : { body: extra.body }),
+        signal: controller.signal,
+      });
+    } catch (error) {
+      // таймаут выглядит как AbortError — отличаем его от обрыва сети
+      if (controller.signal.aborted) {
+        throw createApiError(0, url, '', `Request timed out after ${timeoutMs} ms`);
+      }
+      throw new InfobusError(`Network request to ${url} failed`, { cause: error });
+    } finally {
+      if (timer !== undefined) {
+        clearTimeout(timer);
+      }
+    }
+  }
+}
+
+function normalizeBaseUrl(baseUrl: string): string {
+  const trimmed = baseUrl.trim();
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    throw new TypeError(`baseUrl must be an absolute http(s) URL, got ${trimmed}`);
+  }
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+    throw new TypeError(`baseUrl must be an absolute http(s) URL, got ${trimmed}`);
+  }
+  // слеш на конце ломает склейку: baseUrl + '/cities' дал бы '//cities'
+  return trimmed.replace(/\/+$/, '');
+}
+
+function defaultFetch(): FetchLike {
+  const native = globalThis.fetch;
+  if (typeof native !== 'function') {
+    throw new TypeError(
+      'globalThis.fetch is not available; pass config.fetch (Node.js 18+ has it built in)',
+    );
+  }
+  return native as unknown as FetchLike;
+}
+
+async function readBody(response: FetchResponseLike): Promise<string> {
+  try {
+    return await response.text();
+  } catch (error) {
+    throw new InfobusParseError('Failed to read response body', { cause: error });
+  }
+}
