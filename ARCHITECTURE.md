@@ -92,6 +92,10 @@ export function getRouteAmount(core: HttpCore, cityId: number): Promise<number> 
 | `npm run typecheck` | строгий TS, `noUncheckedIndexedAccess` |
 | `npm run lint` | eslint + typescript-eslint |
 | `npm test` | юнит-тесты на моках, без сети |
+| `npm run test:types` | компиляционные тесты публичного API (`tests/types.test-d.ts`) |
 | `npm run build` | ESM + CJS + `.d.ts` / `.d.cts` через tsup |
+| `npm run size` | размер точек входа по gzip и brotli, порог на `dist/index.js` |
+| `npm run bench` | бенчмарки слоёв на `tinybench`, без сети |
 | `npm run test:live` | живой API, только под `INFOBUS_LIVE=1` |
+| `node scripts/drift-check.mjs` | набор путей и методов против OpenAPI-спеки |
 | `npm run docs` | typedoc из `src/index.ts` |
