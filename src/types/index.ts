@@ -10,4 +10,7 @@
  */
 export type * from './common';
 export type * from './geo';
+export type * from './prediction';
 export type * from './routes';
+export type * from './stations';
+export type * from './telemetry';
