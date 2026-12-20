@@ -68,6 +68,7 @@
     "build": "tsup",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "test:types": "vitest --typecheck --run",
     "test:live": "INFOBUS_LIVE=1 vitest run tests/live.test.ts",
     "lint": "eslint .",
     "format": "prettier --write .",

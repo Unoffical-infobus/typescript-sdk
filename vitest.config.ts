@@ -5,5 +5,10 @@ export default defineConfig({
     environment: 'node',
     include: ['tests/**/*.test.ts'],
     passWithNoTests: true,
+    // компиляционные тесты публичного API: tsc по tests/types.test-d.ts
+    typecheck: {
+      include: ['tests/types.test-d.ts'],
+      tsconfig: './tsconfig.json',
+    },
   },
 });
