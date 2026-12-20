@@ -542,6 +542,7 @@ async function loadSpec(source) {
       throw new Error(
         `не удалось скачать ${source}: ${error instanceof Error ? error.message : String(error)}. ` +
           'Укажите --spec с локальным файлом, чтобы сверяться офлайн',
+        { cause: error },
       );
     }
     if (!response.ok) {
