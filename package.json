@@ -53,7 +53,7 @@
     "test:live": "INFOBUS_LIVE=1 vitest run tests/live.test.ts",
     "lint": "eslint .",
     "format": "prettier --write .",
-    "docs": "typedoc src/index.ts",
+    "docs": "typedoc src/index.ts --out typedoc",
     "prepublishOnly": "npm run build"
   },
   "devDependencies": {
