@@ -251,6 +251,9 @@ A standalone smoke run over the built package:
 node scripts/live-smoke.mjs
 ```
 
+Cutting a release — version and CHANGELOG, tag, provenance, post-publish checks
+and rollback — is a separate checklist: [RELEASE.md](RELEASE.md).
+
 ## Links
 
 - API documentation (source of truth): [Unoffical-infobus/infobus-kz-unofficial](https://github.com/Unoffical-infobus/infobus-kz-unofficial)

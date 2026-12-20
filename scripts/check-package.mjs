@@ -69,6 +69,7 @@ const required = [
   'CONTRIBUTING.md',
   'ARCHITECTURE.md',
   'SECURITY.md',
+  'RELEASE.md',
   'docs/README.md',
   'package.json',
 ];

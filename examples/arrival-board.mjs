@@ -40,7 +40,7 @@ const client = new InfobusClient({
   timeoutMs: 10_000,
   // HttpCore своего сигнала наружу не отдаёт, поэтому подмешиваем Ctrl+C
   // в транспорт: запрос обрывается, а не доживает до таймаута.
-  // AbortSignal.any есть в Node 18.17+ и 20.3+, у пакета требование ≥18.
+  // AbortSignal.any есть с Node 18.17, а у пакета минимум 22.18 — с запасом.
   fetch: (url, init = {}) =>
     fetch(url, {
       ...init,
