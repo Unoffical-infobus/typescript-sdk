@@ -14,13 +14,16 @@ import { describe, expectTypeOf, test } from 'vitest';
 
 import {
   DEFAULT_CACHE_METHODS,
+  DEFAULT_RETRY_STATUSES,
   HttpCore,
   InfobusApiError,
   InfobusClient,
   createCache,
+  createRetryPolicy,
   formatPrediction,
   parseLocation,
   parseProperties,
+  withRetry,
 } from '../src';
 import type {
   CacheConfig,
@@ -33,6 +36,9 @@ import type {
   LocationPoint,
   PathOption,
   Prediction,
+  RetryConfig,
+  RetryJitter,
+  RetryPolicy,
   StationRouteId,
   TimetableUrlParams,
   TtlCache,
@@ -71,8 +77,8 @@ describe('конфиг клиента', () => {
     // @ts-expect-error кэш выключается значением false, а не строкой
     new InfobusClient({ cache: 'off' });
 
-    // @ts-expect-error retry в конфиге нет: клиент не повторяет запросы
-    new InfobusClient({ retry: 3 });
+    // @ts-expect-error retry — либо конфиг повторов, либо false, но не строка
+    new InfobusClient({ retry: 'on' });
 
     // @ts-expect-error fetch — функция, а не объект Response
     new InfobusClient({ fetch: { ok: true } });
@@ -133,11 +139,12 @@ describe('язык и координаты', () => {
 describe('ошибки', () => {
   test('InfobusApiError несёт детали ответа', () => {
     const error = new InfobusApiError({
-      status: 404,
-      url: 'https://infobus.kz/cities/999999',
+      status: 503,
+      url: 'https://infobus.kz/cities/6/routes',
       body: '{}',
-      code: 404,
-      detail: 'not found',
+      code: 503,
+      detail: 'service unavailable',
+      retryAfter: '120',
     });
 
     expectTypeOf(error.status).toEqualTypeOf<number>();
@@ -145,6 +152,7 @@ describe('ошибки', () => {
     expectTypeOf(error.detail).toEqualTypeOf<string | undefined>();
     expectTypeOf(error.url).toEqualTypeOf<string>();
     expectTypeOf(error.body).toEqualTypeOf<string>();
+    expectTypeOf(error.retryAfter).toEqualTypeOf<string | undefined>();
     expectTypeOf(error).toExtend<InfobusError>();
 
     // @ts-expect-error url обязателен: без него непонятно, что упало
@@ -155,6 +163,40 @@ describe('ошибки', () => {
     expectTypeOf<InfobusError>().toExtend<Error>();
     expectTypeOf<InfobusApiError>().toExtend<InfobusError>();
     expectTypeOf<InfobusParseError>().toExtend<InfobusError>();
+  });
+});
+
+describe('повторы', () => {
+  test('конфиг повторов принимается в InfobusConfig', () => {
+    const config: InfobusConfig = {
+      retry: { retries: 2, baseDelayMs: 100, maxDelayMs: 1_000, factor: 2, jitter: 'equal' },
+    };
+
+    expectTypeOf(config.retry).toEqualTypeOf<RetryConfig | false | undefined>();
+    expectTypeOf(new InfobusClient(config)).toEqualTypeOf<InfobusClient>();
+
+    const disabled: InfobusConfig = { retry: false };
+    expectTypeOf(disabled.retry).toEqualTypeOf<RetryConfig | false | undefined>();
+  });
+
+  test('jitter ограничен тремя значениями', () => {
+    expectTypeOf<RetryJitter>().toEqualTypeOf<'none' | 'full' | 'equal'>();
+
+    // @ts-expect-error jitter — только none, full или equal
+    new InfobusClient({ retry: { jitter: 'nope' } });
+  });
+
+  test('политика и обёртка сохраняют тип промиса', () => {
+    const policy = createRetryPolicy({ retries: 1 });
+
+    expectTypeOf(policy).toEqualTypeOf<RetryPolicy>();
+    expectTypeOf(policy.retries).toEqualTypeOf<number>();
+    expectTypeOf(policy.run(async () => 42)).toEqualTypeOf<Promise<number>>();
+    expectTypeOf(withRetry(async () => 'ok', { retries: 1 })).toEqualTypeOf<Promise<string>>();
+    expectTypeOf(DEFAULT_RETRY_STATUSES).toEqualTypeOf<readonly number[]>();
+
+    // @ts-expect-error retries — целое число, а не строка
+    withRetry(async () => 1, { retries: '2' });
   });
 });
 
