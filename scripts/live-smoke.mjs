@@ -116,6 +116,7 @@ async function importSdk() {
   } catch (error) {
     throw new Error(
       `не удалось прочитать dist/index.js (${error instanceof Error ? error.message : String(error)}): сначала npm run build`,
+      { cause: error },
     );
   }
 }
@@ -529,10 +530,10 @@ async function captureApiError(sdk, request, status) {
     value = await request();
   } catch (error) {
     if (!(error instanceof sdk.InfobusApiError)) {
-      throw new Error(`ожидался InfobusApiError, пришло ${describe(error)}`);
+      throw new Error(`ожидался InfobusApiError, пришло ${describe(error)}`, { cause: error });
     }
     if (error.status !== status) {
-      throw new Error(`ожидался статус ${status}, пришёл ${error.status}`);
+      throw new Error(`ожидался статус ${status}, пришёл ${error.status}`, { cause: error });
     }
     return error;
   }
