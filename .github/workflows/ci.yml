@@ -20,8 +20,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # engines в package.json обещает >=18, поэтому 18 в матрице держим
-        node: [18, 20, 22, 24]
+        # engines требуют >= 22.18, поэтому поддерживаем две LTS и самый свежий
+        # стабильный релиз: 'latest' setup-node резолвит через nodejs.org/dist
+        node: [22, 24, 'latest']
     steps:
       - uses: actions/checkout@v4
 
