@@ -134,7 +134,8 @@ function readArgs(argv) {
 function positiveInt(raw, flag) {
   const value = Number(raw);
   if (!Number.isInteger(value) || value <= 0) {
-    throw new Error(`${flag}: нужно целое положительное число, пришло «${raw}»`);
+    console.error(`${flag}: нужно целое положительное число, пришло «${raw}»`);
+    process.exit(2);
   }
   return value;
 }
