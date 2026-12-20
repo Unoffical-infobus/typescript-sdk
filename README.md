@@ -149,7 +149,7 @@ Everything below is observed behavior of the real service, not our choices:
 - **Route stops come in two directions in one array** with a continuous `sequenceNumber`; the same stop appears twice with the same `id` at ring-shaped routes — those are the directions, not duplicates.
 - **`stationId` is unique within a city only.** The stable key is `{cityId}/{stationId}`.
 - **`routes` responses are hundreds of KB** because each route embeds its full polyline. Fetch once per session and keep in memory; live positions are `busses()`, not `routes()`.
-- No authentication anywhere; retries and the response cache are opt-in and off by default ([docs/retry.md](docs/retry.md), [docs/cache.md](docs/cache.md)).
+- No authentication anywhere; retries, the response cache and request hooks are opt-in and off by default ([docs/retry.md](docs/retry.md), [docs/cache.md](docs/cache.md), [docs/hooks.md](docs/hooks.md)).
 
 ## Optional runtime contracts
 
@@ -197,6 +197,22 @@ await client.routes(6); // 503 → one more try, then another
 ```
 
 Only `get`/`getText` methods retry. A retry happens on `429`, `5xx`, `status: 0` (timeout) and on a dropped connection; never on `400`/`401`/`403`/`404` and never on a body that is not JSON. A server `Retry-After` is honoured, and `POST /statistic/add` (`sendRouteView`, `sendStationView`) is not retried at all: it is not idempotent. Defaults: 200 ms base delay, ×2 growth, 5 s cap, `equal` jitter. Retries run inside the cache loader, so only a successful response is cached. Full guide: [docs/retry.md](docs/retry.md).
+
+## Optional request hooks
+
+Three hooks cover the request lifecycle — logging, metrics and tracing without wrapping the client. They are off by default:
+
+```ts
+const client = new InfobusClient({
+  hooks: {
+    onRequest: ({ method, url, attempt }) => log.debug({ method, url, attempt }, "request"),
+    onResponse: ({ status, durationMs, cached }) => metrics.timing("infobus", durationMs, { status, cached }),
+    onError: ({ url, error }) => log.warn({ err: error, url }, "request failed"),
+  },
+});
+```
+
+`onRequest` fires before every attempt (retries included, `attempt` starts at 1), `onResponse` fires when a response arrives — `2xx` and `404` alike — and `onError` fires when an attempt fails: network, timeout, body read, broken JSON. A cache hit is `onResponse` with `cached: true` and `durationMs: 0`, and no `onRequest`. Hooks are synchronous and never block: whatever they throw (or reject with) is swallowed, so a broken logger cannot break a request. Full guide: [docs/hooks.md](docs/hooks.md).
 
 ## Compatibility
 
