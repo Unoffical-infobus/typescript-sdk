@@ -66,6 +66,9 @@ const required = [
   'README.ru.md',
   'LICENSE',
   'CHANGELOG.md',
+  'CONTRIBUTING.md',
+  'ARCHITECTURE.md',
+  'docs/README.md',
   'package.json',
 ];
 for (const path of required) {

@@ -32,9 +32,12 @@
   },
   "files": [
     "dist",
+    "docs",
     "README.md",
     "README.ru.md",
     "CHANGELOG.md",
+    "CONTRIBUTING.md",
+    "ARCHITECTURE.md",
     "LICENSE"
   ],
   "sideEffects": false,
