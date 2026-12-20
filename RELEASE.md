@@ -13,10 +13,11 @@
 - [ ] **2FA на npm-аккаунте** не мешает, если токен automation: обычный
       publish-токен потребует OTP и упадёт в CI. Токен создаётся на аккаунте,
       у которого есть доступ к пакету `infobus-kz`.
-- [ ] **Provenance включён:** `publishConfig.provenance: true` в `package.json`,
-      `permissions.id-token: write` в `.github/workflows/release.yml`,
+- [ ] **Provenance:** `permissions.id-token: write` в
+      `.github/workflows/release.yml` и флаг `--provenance` в шаге publish,
       репозиторий публичный. Подпись появляется только при публикации из GitHub
-      Actions — локальный `npm publish --provenance` её не даёт.
+      Actions; локальный `npm publish` идёт без неё (поэтому `provenance` не
+      стоит в `publishConfig` — иначе локальная публикация падает с EUSAGE).
 - [ ] **`version` = `0.1.0`** в `package.json` и секция `## [0.1.0]` в
       `CHANGELOG.md`. Тег сверяется с версией, а заметки GitHub Release
       вырезаются из CHANGELOG.

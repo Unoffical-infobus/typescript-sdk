@@ -14,11 +14,11 @@
    - значение — **Automation** token (classic) либо granular token с правом
      read/write на `infobus-kz`. Для аккаунтов с включённой 2FA нужен именно
      automation-токен: обычный publish-токен потребует OTP и упадёт в CI.
-3. **Provenance.** В `package.json` стоит `publishConfig.provenance: true`, а в
-   workflow — `permissions.id-token: write`. npm подписывает пакет через OIDC
-   GitHub Actions, и на странице пакета появляется бейдж сборки. Побочное
-   условие: репозиторий должен быть публичным, а публикация — идти из
-   GitHub Actions, не с локальной машины.
+3. **Provenance.** В workflow стоит `permissions.id-token: write` и флаг
+   `--provenance`; в `publishConfig` его намеренно нет — npm подписывает пакет
+   через OIDC GitHub Actions только из CI. Побочное условие: репозиторий
+   должен быть публичным. Локальная публикация (`npm publish`) проходит без
+   подписи, и это нормально для первого релиза с машины мейнтейнера.
 4. **`gh` в раннере.** GitHub-hosted ubuntu-latest содержит `gh` и
    `GITHUB_TOKEN`; отдельный секрет для релиза не нужен.
 
