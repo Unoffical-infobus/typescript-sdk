@@ -61,8 +61,10 @@ node examples/route-map.mjs --route 15 --city 6
 node examples/contracts.mjs
 ```
 
-У каждого скрипта есть `--help`. Неизвестный флаг — код выхода 2, ошибка API —
-код 1, штатное завершение (включая Ctrl+C на табло) — 0.
+У `station-search.mjs`, `arrival-board.mjs` и `route-map.mjs` есть `--help`:
+это три скрипта с флагами. У `quickstart.mjs` и `contracts.mjs` флагов нет —
+они показывают один сценарий целиком. Неизвестный флаг — код выхода 2, ошибка
+API — код 1, штатное завершение (включая Ctrl+C на табло) — 0.
 
 ## Облачные рантаймы
 
