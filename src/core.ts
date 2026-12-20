@@ -129,6 +129,35 @@ export class HttpCore {
   }
 
   /**
+   * GET сырого текста — без `JSON.parse`, ровно как пришло.
+   *
+   * Нужен там, где сервер отдаёт не JSON: языковые бандлы
+   * `GET /bundle/Messages_{lang}.properties` приходят как
+   * `application/octet-stream`, внутри Java-properties с `\uXXXX`. Гонять их
+   * через {@link get} нельзя — `JSON.parse` упадёт с {@link InfobusParseError},
+   * — а декодировать эскейпы здесь не дело: это работа `parseProperties`.
+   *
+   * Таймаут, отмена и маппинг ошибок те же, что у {@link get}: не-2xx
+   * превращается в {@link InfobusApiError}, тело уходит в `body`, причина — в
+   * `detail`.
+   *
+   * @param path путь от корня API
+   * @param query query-параметры; `undefined` не отправляется
+   * @returns тело ответа строкой как есть
+   */
+  async getText(path: string, query?: Record<string, QueryValue>): Promise<string> {
+    const url = this.url(path, query);
+    const response = await this.send(url, 'GET', { headers: { accept: 'text/plain' } });
+    const body = await readBody(response);
+
+    if (!response.ok) {
+      throw createApiError(response.status, url, body);
+    }
+
+    return body;
+  }
+
+  /**
    * POST с телом `application/x-www-form-urlencoded` (контракт `POST /statistic/add`).
    * Тело ответа не разбирается: сервис отвечает `{}`.
    */
