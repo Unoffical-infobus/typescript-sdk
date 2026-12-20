@@ -1,0 +1,42 @@
+name: Dependabot auto-merge
+
+# pull_request, а не pull_request_target: воркфлоу не должен исполнять код из чужого PR
+# с токеном, у которого есть права на запись.
+on: pull_request
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  auto-merge:
+    if: |
+      github.actor == 'dependabot[bot]' &&
+      github.event.pull_request.user.login == 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: dependabot/fetch-metadata@v2
+        id: metadata
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      # минор и патч — в очередь на мерж (сработает после зелёного CI)
+      - name: Включить auto-merge
+        if: steps.metadata.outputs.update-type != 'version-update:semver-major'
+        run: gh pr merge --auto --squash "$PR_URL"
+        env:
+          PR_URL: ${{ github.event.pull_request.html_url }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      # мажор — на человека: авто-мерж не включаем, оставляем напоминание
+      # только на opened, иначе каждый rebase дописывал бы ещё один комментарий
+      - name: Напомнить про мажор
+        if: |
+          github.event.action == 'opened' &&
+          steps.metadata.outputs.update-type == 'version-update:semver-major'
+        run: |
+          gh pr comment "$PR_URL" --body \
+            "Мажорное обновление: авто-мерж не включён. Нужен ревью человеком — проверьте changelog, breaking changes и прогоните тесты."
+        env:
+          PR_URL: ${{ github.event.pull_request.html_url }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
