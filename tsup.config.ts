@@ -12,7 +12,8 @@ export default defineConfig({
   // peer живёт отдельным пакетом у пользователя, а не внутри нашего dist
   external: ['@bejiihiu/design-contracts'],
   sourcemap: true,
-  target: 'node18',
+  // engines требуют node >= 22.18, так что и esbuild незачем целиться в 18
+  target: 'node22',
   platform: 'node',
   clean: true,
   splitting: false,

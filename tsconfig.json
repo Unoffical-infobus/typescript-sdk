@@ -22,9 +22,6 @@
     "outDir": "dist",
     "noEmit": true,
 
-    // tsup'овский dts-пайплайн подставляет baseUrl сам, а TS 6 на него ругается
-    "ignoreDeprecations": "6.0",
-
     "skipLibCheck": true,
     "forceConsistentCasingInFileNames": true,
     "types": ["node"]
