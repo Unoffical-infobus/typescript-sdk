@@ -523,7 +523,7 @@ function defaultFetch(): FetchLike {
   const native = globalThis.fetch;
   if (typeof native !== 'function') {
     throw new TypeError(
-      'globalThis.fetch is not available; pass config.fetch (Node.js 18+ has it built in)',
+      'globalThis.fetch is not available; pass config.fetch (Node.js 22.18+ has it built in)',
     );
   }
   return native as unknown as FetchLike;

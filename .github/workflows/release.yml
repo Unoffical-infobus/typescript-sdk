@@ -8,6 +8,12 @@ permissions:
   contents: write # создание GitHub Release
   id-token: write # npm provenance через OIDC
 
+# два тега подряд не должны публиковаться одновременно; начатую публикацию
+# не отменяем — лучше дождаться, чем оставить npm и GitHub в разных состояниях
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   publish:
     name: publish to npm
@@ -36,8 +42,10 @@ jobs:
           fi
 
       - run: npm run typecheck
+      - run: npm run lint
       - run: npm test
       - run: npm run build
+      - run: npm run size
       - run: node scripts/check-package.mjs
 
       # тот самый tarball, что уедет в npm: прикладываем к релизу

@@ -66,6 +66,10 @@ const required = [
   'README.ru.md',
   'LICENSE',
   'CHANGELOG.md',
+  'CONTRIBUTING.md',
+  'ARCHITECTURE.md',
+  'SECURITY.md',
+  'docs/README.md',
   'package.json',
 ];
 for (const path of required) {
@@ -99,7 +103,7 @@ if (pkg.publishConfig?.access !== 'public') {
   fail('package.json: publishConfig.access должен быть "public"');
 }
 if (!String(pkg.repository?.url ?? '').includes('github.com/Unoffical-infobus/typescript-sdk')) {
-  fail('package.json: repository.url указывает не на Unofficial-infobus/typescript-sdk');
+  fail('package.json: repository.url указывает не на Unoffical-infobus/typescript-sdk');
 }
 
 // 4. contracts-subpath: если peer объявлен, dist должен его содержать

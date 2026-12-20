@@ -196,7 +196,7 @@ const client = new InfobusClient({ retry: { retries: 2 } });
 await client.routes(6); // 503 → one more try, then another
 ```
 
-Only `get`/`getText` methods retry. A retry happens on `429`, `5xx`, `status: 0` (timeout) and on a dropped connection; never on `400`/`401`/`403`/`404` and never on a body that is not JSON. A server `Retry-After` is honoured, and `POST /statistic/add` (`sendRouteView`, `sendStationView`) is not retried at all: it is not idempotent. Defaults: 200 ms base delay, ×2 growth, 5 s cap, `equal` jitter. Retries run inside the cache loader, so only a successful response is cached. Full guide: [docs/retry.md](docs/retry.md).
+Only `get`/`getText` methods retry. A retry happens on `429`, `5xx`, `status: 0` (timeout) and on a dropped connection; never on `400`/`401`/`403`/`404` and never on a body that is not JSON. A server `Retry-After` is honoured, but capped by `maxDelayMs` (5 s by default), and `POST /statistic/add` (`sendRouteView`, `sendStationView`) is not retried at all: it is not idempotent. Defaults: 200 ms base delay, ×2 growth, 5 s cap, `equal` jitter. Retries run inside the cache loader, so only a successful response is cached. Full guide: [docs/retry.md](docs/retry.md).
 
 ## Optional request hooks
 
@@ -256,6 +256,7 @@ node scripts/live-smoke.mjs
 - API documentation (source of truth): [Unoffical-infobus/infobus-kz-unofficial](https://github.com/Unoffical-infobus/infobus-kz-unofficial)
 - Organization: [Unoffical-infobus](https://github.com/Unoffical-infobus)
 - Contributing: [CONTRIBUTING.md](CONTRIBUTING.md)
+- Security policy: [SECURITY.md](SECURITY.md)
 
 ## Disclaimer
 
