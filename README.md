@@ -14,13 +14,11 @@ The client is a thin wrapper over 18 endpoints: what the server returns is what 
 
 ## Install
 
-The npm publication is in preparation. Until it lands, install from git:
-
 ```bash
-npm i github:Unoffical-infobus/typescript-sdk
+npm i infobus-kz
 ```
 
-Once the package is published, install is plain `npm i infobus-kz` — nothing else to change in your code: the imports stay `infobus-kz` and `infobus-kz/contracts`.
+The package is published on npm as `infobus-kz` (0.1.1). Optional runtime contracts live in the `infobus-kz/contracts` subpath and need the peer package `@bejiihiu/design-contracts`.
 
 ## Quickstart
 

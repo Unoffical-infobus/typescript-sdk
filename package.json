@@ -1,6 +1,6 @@
 {
   "name": "infobus-kz",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Типизированный клиент публичного API infobus.kz — онлайн-мониторинг общественного транспорта Казахстана",
   "license": "MIT",
   "type": "module",

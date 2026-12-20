@@ -14,14 +14,12 @@
 
 ## Установка
 
-Публикация в npm готовится. Пока она не вышла, ставьте из git:
-
 ```bash
-npm i github:Unoffical-infobus/typescript-sdk
+npm i infobus-kz
 ```
 
-Как только пакет опубликуют — `npm i infobus-kz`, и в коде ничего менять не
-нужно: импорты остаются `infobus-kz` и `infobus-kz/contracts`.
+Пакет опубликован в npm как `infobus-kz` (0.1.1). Опциональные контракты живут
+в subpath `infobus-kz/contracts` и требуют peer-пакет `@bejiihiu/design-contracts`.
 
 ## Быстрый старт
 
