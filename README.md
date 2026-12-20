@@ -173,7 +173,7 @@ Modes: `strict` (the default — throws), `warn` and `audit` (report to `onViola
 
 ## Compatibility
 
-- Node.js ≥ 18 (global `fetch`), plus any runtime with a fetch-like global or an injected `fetch`.
+- Node.js ≥ 18.17 (global `fetch`), plus any runtime with a fetch-like global or an injected `fetch`.
 - ESM and CommonJS builds with TypeScript declarations (`dist/index.js`, `dist/index.cjs`, `.d.ts` / `.d.cts`).
 - Zero runtime dependencies. `infobus-kz/contracts` is the one exception and it needs an explicitly installed optional peer.
 - `fetch` is injectable via `config.fetch` — for tests, workers and proxies.
