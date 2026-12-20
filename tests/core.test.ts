@@ -10,12 +10,10 @@ import {
 import { captureFetch, jsonResponse, textResponse } from './helpers/mockFetch';
 
 /** Тела ошибок — дословные ответы сервера, снятые 2026-12-20. */
-const GO_PARSE_400 =
-  '{"code":400,"error":"strconv.ParseInt: parsing \\"abc\\": invalid syntax"}';
-const GO_PARSE_500 =
-  '{"code":500,"error":"strconv.ParseInt: parsing \\"abc\\": invalid syntax"}';
+const GO_PARSE_400 = '{"code":400,"error":"strconv.ParseInt: parsing \\"abc\\": invalid syntax"}';
+const GO_PARSE_500 = '{"code":500,"error":"strconv.ParseInt: parsing \\"abc\\": invalid syntax"}';
 const GO_VALIDATOR_400 =
-  '{"code":400,"error":"Key: \'BetweenPointsOptions.SourceLat\' Error:Field validation for \'SourceLat\' failed on the \'required\' tag\\nKey: \'BetweenPointsOptions.SourceLng\' Error:Field validation for \'SourceLng\' failed on the \'required\' tag\\nKey: \'BetweenPointsOptions.TargetLat\' Error:Field validation for \'TargetLat\' failed on the \'required\' tag\\nKey: \'BetweenPointsOptions.TargetLng\' Error:Field validation for \'TargetLng\' failed on the \'required\' tag"}';
+  "{\"code\":400,\"error\":\"Key: 'BetweenPointsOptions.SourceLat' Error:Field validation for 'SourceLat' failed on the 'required' tag\\nKey: 'BetweenPointsOptions.SourceLng' Error:Field validation for 'SourceLng' failed on the 'required' tag\\nKey: 'BetweenPointsOptions.TargetLat' Error:Field validation for 'TargetLat' failed on the 'required' tag\\nKey: 'BetweenPointsOptions.TargetLng' Error:Field validation for 'TargetLng' failed on the 'required' tag\"}";
 
 function coreWith(fetch: FetchLike, timeoutMs = 15_000): HttpCore {
   return new HttpCore({ fetch, timeoutMs });
@@ -107,7 +105,9 @@ describe('HttpCore#get', () => {
 
   it('отдаёт null как null, а не как ошибку', async () => {
     const { fetch } = captureFetch([jsonResponse(null)]);
-    await expect(coreWith(fetch).get('/cities/6/stations/999999/routesatstation')).resolves.toBeNull();
+    await expect(
+      coreWith(fetch).get('/cities/6/stations/999999/routesatstation'),
+    ).resolves.toBeNull();
   });
 
   it('кидает InfobusParseError, если тело не JSON', async () => {
