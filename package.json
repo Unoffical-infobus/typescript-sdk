@@ -18,6 +18,16 @@
         "default": "./dist/index.cjs"
       }
     },
+    "./contracts": {
+      "import": {
+        "types": "./dist/contracts/index.d.ts",
+        "default": "./dist/contracts/index.js"
+      },
+      "require": {
+        "types": "./dist/contracts/index.d.cts",
+        "default": "./dist/contracts/index.cjs"
+      }
+    },
     "./package.json": "./package.json"
   },
   "files": [
@@ -57,6 +67,7 @@
     "prepublishOnly": "npm run build"
   },
   "devDependencies": {
+    "@bejiihiu/design-contracts": "^1.0.2",
     "@eslint/js": "^9.39.2",
     "@types/node": "^26.6.12",
     "eslint": "^9.39.2",
@@ -66,5 +77,13 @@
     "typescript": "^6.0.3",
     "typescript-eslint": "^8.76.0",
     "vitest": "^3.2.7"
+  },
+  "peerDependencies": {
+    "@bejiihiu/design-contracts": ">=1.0.2"
+  },
+  "peerDependenciesMeta": {
+    "@bejiihiu/design-contracts": {
+      "optional": true
+    }
   }
 }
