@@ -9,8 +9,10 @@
  * должна проходить на любой стадии параллельной работы.
  */
 export type * from './amounts';
+export type * from './closedroads';
 export type * from './common';
 export type * from './geo';
+export type * from './i18n';
 export type * from './path';
 export type * from './prediction';
 export type * from './routes';
