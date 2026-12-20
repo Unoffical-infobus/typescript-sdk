@@ -1,0 +1,72 @@
+# Срез опубликованной спецификации infobus.kz: три пути из восемнадцати.
+# Полный документ живёт в репозитории документации и весит под тысячу строк —
+# тестам он не нужен: здесь GET, путь с параметром и POST, этого хватает, чтобы
+# проверить разбор по отступам. Полную спеку скрипт читает по --spec.
+openapi: 3.1.0
+info:
+  title: срез спецификации infobus.kz
+  version: 0.2.0
+paths:
+  /api/countries:
+    get:
+      tags: [geo]
+      summary: список стран
+      parameters:
+        - $ref: '#/components/parameters/Lang'
+      responses:
+        '200':
+          description: массив стран
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Country'
+  /cities/{cityId}:
+    get:
+      tags: [city]
+      summary: детали города
+      parameters:
+        - name: cityId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: детали города
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/City'
+        '404':
+          description: город не найден
+          content:
+            application/json:
+              schema:
+                type: object
+  /statistic/add:
+    post:
+      tags: [analytics]
+      summary: внутренняя статистика
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [cid, t]
+              properties:
+                cid:
+                  type: integer
+                t:
+                  type: string
+      responses:
+        '200':
+          description: принято
+components:
+  parameters:
+    Lang:
+      name: lang
+      in: query
+      required: false
