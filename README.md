@@ -20,7 +20,7 @@ The npm publication is in preparation. Until it lands, install from git:
 npm i github:Unoffical-infobus/typescript-sdk
 ```
 
-Once published, installation will be plain `npm i infobus-kz`.
+Once the package is published, install is plain `npm i infobus-kz` — nothing else to change in your code: the imports stay `infobus-kz` and `infobus-kz/contracts`.
 
 ## Quickstart
 

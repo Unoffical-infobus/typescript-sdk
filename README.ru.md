@@ -20,7 +20,8 @@
 npm i github:Unoffical-infobus/typescript-sdk
 ```
 
-После публикации установка сведётся к обычному `npm i infobus-kz`.
+Как только пакет опубликуют — `npm i infobus-kz`, и в коде ничего менять не
+нужно: импорты остаются `infobus-kz` и `infobus-kz/contracts`.
 
 ## Быстрый старт
 
