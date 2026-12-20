@@ -1,0 +1,72 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write # создание GitHub Release
+  id-token: write # npm provenance через OIDC
+
+jobs:
+  publish:
+    name: publish to npm
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+          cache: npm
+
+      - run: npm ci
+
+      # тег и версия в package.json должны совпадать, иначе публикуем не то
+      - name: Verify tag matches version
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          version=$(node -p "require('./package.json').version")
+          if [ "v$version" != "$TAG" ]; then
+            echo "::error::тег $TAG не совпадает с version $version в package.json"
+            exit 1
+          fi
+
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      - run: node scripts/check-package.mjs
+
+      # тот самый tarball, что уедет в npm: прикладываем к релизу
+      - name: Pack tarball
+        id: pack
+        run: |
+          npm pack --silent
+          echo "tarball=$(ls infobus-kz-*.tgz)" >> "$GITHUB_OUTPUT"
+
+      - name: Publish to npm
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: npm publish --provenance --access public
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          version="${TAG#v}"
+          awk -v ver="$version" '
+            index($0, "## [" ver "]") == 1 { found = 1; next }
+            found && index($0, "## [") == 1 { exit }
+            found { print }
+          ' CHANGELOG.md > release-notes.md
+          if [ ! -s release-notes.md ]; then
+            echo "Секция $version в CHANGELOG.md не найдена." > release-notes.md
+          fi
+          gh release create "$TAG" "${{ steps.pack.outputs.tarball }}" \
+            --title "infobus-kz $version" \
+            --notes-file release-notes.md \
+            --verify-tag

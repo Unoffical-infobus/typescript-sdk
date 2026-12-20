@@ -31,30 +31,38 @@
     "./package.json": "./package.json"
   },
   "files": [
-    "dist"
+    "dist",
+    "README.md",
+    "README.ru.md",
+    "CHANGELOG.md",
+    "LICENSE"
   ],
   "sideEffects": false,
   "engines": {
-    "node": ">=18"
+    "node": ">=18.17"
   },
   "repository": {
     "type": "git",
     "url": "git+https://github.com/Unoffical-infobus/typescript-sdk.git"
   },
+  "homepage": "https://github.com/Unoffical-infobus/typescript-sdk#readme",
+  "bugs": {
+    "url": "https://github.com/Unoffical-infobus/typescript-sdk/issues"
+  },
   "keywords": [
     "infobus",
-    "infobus-kz",
-    "transport",
-    "public-transport",
-    "bus",
-    "arrival",
-    "prediction",
+    "api",
+    "bus-tracking",
     "kazakhstan",
-    "api-client",
-    "typescript"
+    "public-transport",
+    "sdk",
+    "typescript",
+    "reverse-engineering",
+    "design-by-contract"
   ],
   "publishConfig": {
-    "access": "public"
+    "access": "public",
+    "provenance": true
   },
   "scripts": {
     "build": "tsup",
