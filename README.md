@@ -234,11 +234,15 @@ npm run build       # ESM + CJS + .d.ts via tsup
 Live checks run against the real service and are disabled unless you opt in:
 
 ```bash
-# POSIX
-INFOBUS_LIVE=1 npm run test:live
+npm run test:live
+```
 
-# Windows PowerShell
-$env:INFOBUS_LIVE="1"; npm run test:live
+The script sets `INFOBUS_LIVE=1` via `cross-env`, so the same command works in
+bash, cmd and PowerShell. To aim the run at another host, set the base URL
+yourself:
+
+```bash
+npx cross-env INFOBUS_LIVE=1 INFOBUS_BASE_URL=https://infobus.kz vitest run tests/live.test.ts
 ```
 
 A standalone smoke run over the built package:
