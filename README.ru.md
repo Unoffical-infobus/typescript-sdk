@@ -1,0 +1,199 @@
+[![README in English](https://img.shields.io/badge/README-in_English-blue)](README.md)
+
+<p align="center"><img src="https://raw.githubusercontent.com/Unoffical-infobus/.github/main/profile/assets/icon.png" alt="Infobus" width="96" height="96"></p>
+
+# infobus-kz
+
+Типизированный клиент публичного API [infobus.kz](https://infobus.kz) — онлайн-мониторинг общественного транспорта Казахстана: маршруты, остановки, прогнозы прибытия, построение пути. Неофициальный: пакет не аффилирован с KazInterSoft и infobus.kz.
+
+[![CI](https://github.com/Unoffical-infobus/typescript-sdk/actions/workflows/ci.yml/badge.svg)](https://github.com/Unoffical-infobus/typescript-sdk/actions/workflows/ci.yml)
+[![npm version](https://img.shields.io/npm/v/infobus-kz)](https://www.npmjs.com/package/infobus-kz)
+[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
+
+Клиент — тонкая обёртка над 18 эндпоинтами: ни кэша, ни ретраев, ни переименований полей. Что ответил сервер, то и вернулось. Типы сняты с живых ответов сервиса, каждый эндпоинт покрыт тестами на записанных ответах.
+
+## Установка
+
+Публикация в npm готовится. Пока она не вышла, ставьте из git:
+
+```bash
+npm i github:Unoffical-infobus/typescript-sdk
+```
+
+После публикации установка сведётся к обычному `npm i infobus-kz`.
+
+## Быстрый старт
+
+```ts
+import { InfobusClient } from "infobus-kz";
+
+const client = new InfobusClient({
+  // все поля необязательны: baseUrl https://infobus.kz, timeoutMs 15000, lang "ru"
+});
+
+// Все города одним запросом
+const cities = await client.allCities();
+console.log(cities.map((c) => `${c.id} — ${c.name}`));
+
+// Семей (cityId 6): маршруты, живые борта, прогноз прибытия на остановку
+const routes = await client.routes(6);
+const route = routes.find((r) => r.busreportRouteId === 15);
+
+const buses = await client.busses(6, 15);
+for (const bus of buses) {
+  console.log(bus.name, `${bus.speed} км/ч`, bus.offline ? "офлайн" : "на линии");
+}
+
+// Кто подъезжает к остановке 472 (секунды до прибытия)
+const arrivals = await client.prediction(6, 472);
+for (const row of arrivals.sort((a, b) => a.prediction - b.prediction)) {
+  console.log(row.routeId, Math.ceil(row.prediction / 60), "мин");
+}
+```
+
+Тот же код работает в Cloudflare Workers и Deno — клиент берёт `fetch` платформы. Конфиг позволяет подставить и свой транспорт:
+
+```ts
+const client = new InfobusClient({
+  baseUrl: "https://infobus.kz",
+  fetch: (url, init) => fetch(url, init), // любой (url, init) => Promise<Response>
+});
+```
+
+## API
+
+Методы повторяют эндпоинты один к одному. `lang` в сигнатурах по умолчанию берётся из конфига; на ответы он не влияет (см. ниже).
+
+| Метод | HTTP-путь | Возвращает | Подводные камни |
+|---|---|---|---|
+| `countries(lang?)` | `GET /api/countries` | `Country[]` | 4 записи; `id: 4` («Организации») — служебный раздел, а не страна |
+| `cities(countryId, lang?)` | `GET /api/countries/{countryId}/cities` | `City[]` | Неизвестная страна → `[]`, а не 404; порядок не гарантирован |
+| `allCities(lang?)` | `GET /cities` | `CityDetail[]` | Один запрос вместо обхода стран; кэшируйте, меняется редко |
+| `city(cityId, lang?)` | `GET /cities/{cityId}` | `CityDetail` | Несуществующий город → 404; `message` бывает с HTML — вставляйте как разметку, без скриптов |
+| `routes(cityId, lang?)` | `GET /cities/{cityId}/routes` | `Route[]` | Тяжёлый: сотни КБ на город; ключ для подпутей — `busreportRouteId`, не `id`; `routeNumber` — строка (`"1"`, `"А-Ш"`) |
+| `routeStations(cityId, routeId, lang?)` | `GET /cities/{cityId}/routes/{routeId}/stations` | `Station[]` | Оба направления в одном массиве — делите по `directionForward`; `sequenceNumber` непрерывный по всему массиву |
+| `stationCatalog(cityId, lang?)` | `GET /cities/{cityId}/stations` | `CityStation[]` | Серверного поиска нет — качайте один раз и фильтруйте локально; у части записей `lat: 0, lon: 0` |
+| `routesAtStation(cityId, stationId)` | `GET /cities/{cityId}/stations/{stationId}/routesatstation` | `number[] \| null` | `null` для неизвестной остановки — не то же, что `[]`; проверяйте `Array.isArray()` |
+| `busses(cityId, routeId)` | `GET /cities/{cityId}/routes/{routeId}/busses` | `Bus[]` | Единственный живой эндпоинт, опрашивайте раз в 10–15 с; `lat: 0, lon: 0` — нет GPS-фикса; пустой массив — норма |
+| `routeAmount(cityId)` | `GET /cities/{cityId}/routeamount` | `number` | Голое число в теле, не объект; неизвестный город → `0`, это не ошибка |
+| `busAmounts(cityId)` | `GET /cities/{cityId}/busamounts` | `Amounts` | `lastSyncAt` — unix-**секунды**; переводите через `formatLastSync` |
+| `prediction(cityId, stationId)` | `GET /cities/{cityId}/stations/{stationId}/prediction` | `Prediction[]` | `prediction` — **секунды**, `distance` — метры; `speed: -1` значит «неизвестна»; пустой массив ночью — норма |
+| `findPath(cityId, from, to)` | `GET /cities/{cityId}/pathsbwpoints` | `PathOption[]` | Имена query строгие: `sourceLat`, `sourceLng`, `targetLat`, `targetLng`; кривые координаты отсекаются до сети |
+| `sendRouteView(input)` | `POST /statistic/add` | `void` | Fire-and-forget аналитика, сервер отвечает `{}` — можно без `await` и без ретраев |
+| `sendStationView(input)` | `POST /statistic/add` | `void` | Та же fire-and-forget семантика |
+| `messages(lang?)` | `GET /bundle/Messages_{lang}.properties` | `string` | Сырой Java-properties с `\uXXXX`; есть только `ru`, `kk`, `en`, другой суффикс → 404 |
+| `messagesParsed(lang?)` | `GET /bundle/Messages_{lang}.properties` | `Record<string, string>` | Набор ключей принадлежит вендору и меняется с его релизами; читайте через `getMessage` |
+| `timetableUrl(params)` | `GET {serviceURL}/timetable/?…` | `string` | Только сборка URL, сети нет; HTML-оболочка табло, не JSON |
+| `closedRoads(cityId)` | `GET /closedroads/cr/api/v1/roads/` | `Paginated<ClosedRoad>` | `@experimental`: сервис отвечает 404 с 2026-10-12 |
+| `transportTypes()` | `GET /closedroads/cr/api/v1/transport-types/` | `Paginated<TransportType>` | `@experimental`: те же 404 |
+
+Формы ответов описаны в [справочнике API](https://github.com/Unoffical-infobus/infobus-kz-unofficial).
+
+## Типы и утилиты
+
+Доменные типы (`Route`, `Bus`, `Prediction`, `CityStation`, …) экспортируются из корня пакета. Для неудобных форм сервера есть хелперы:
+
+```ts
+import { parseLocation, formatLocation, formatPrediction, parseProperties } from "infobus-kz";
+
+// route.location — это "lng lat, lng lat": долгота первой, без префикса LINESTRING
+const points = parseLocation("80.26137 50.36656, 80.25751 50.36961");
+// [{ lat: 50.36656, lng: 80.26137 }, { lat: 50.36961, lng: 80.25751 }]
+
+// обратный отсчёт прибытия так, как его показывает табло вендора
+formatPrediction(35); // "35 сек."
+formatPrediction(72); // "2 мин."
+
+// бандлы .properties: "ArrivalPoint = \u041F\u0443..." → "Пункт"
+const messages = parseProperties(await client.messages("ru"));
+```
+
+Также экспортируются `formatLocation`, `formatLastSync`, `formatLastSyncIso`, `getMessage`.
+
+## Ошибки
+
+Иерархия плоская — хватает одного `instanceof`:
+
+```ts
+import { InfobusApiError, InfobusError, InfobusParseError } from "infobus-kz";
+
+try {
+  await client.city(999999);
+} catch (error) {
+  if (error instanceof InfobusApiError) {
+    // сервер ответил не-2xx или запрос не дошёл (status: 0)
+    error.status; // 404; 0 — таймаут или обрыв
+    error.code;   // число из {"code":400,...}, если сервер его прислал
+    error.detail; // человекочитаемая причина, например "404 page not found"
+    error.url;    // абсолютный URL запроса
+    error.body;   // сырое тело ответа как есть
+  } else if (error instanceof InfobusParseError) {
+    // тело пришло, но это не JSON
+  } else if (error instanceof InfobusError) {
+    // сеть, отмена и всё остальное
+  }
+}
+```
+
+Таймаут приходит как `InfobusApiError` со `status: 0` и `detail` вида `Request timed out after 15000 ms`. Тела ошибок не переписываются: в ошибку кладётся ответ сервера как есть.
+
+## Что важно знать про API
+
+Всё перечисленное — наблюдаемое поведение реального сервиса, а не наши решения:
+
+- **`lang` принимается и игнорируется.** Каждый JSON-эндпоинт принимает `?lang=`, но тела с разными `lang` побайтово равны. Отличается только `/bundle/Messages_{lang}.properties`. Клиент всё равно всегда шлёт согласованный `lang`.
+- **`/timetable/` — не JSON.** Это HTML-оболочка табло прибытия: таблицу дорисовывает браузер, раз в 10 секунд дёргая `routesatstation` и `prediction`. Берите эти два эндпоинта напрямую, страницу не парсите.
+- **`closedroads` отвечает 404** на все пути с 2026-10-12 (перепроверено 2026-12-20). `closedRoads()` и `transportTypes()` оставлены для полноты контракта и помечены `@experimental`.
+- **`routesAtStation` может вернуть `null`** для несуществующей остановки или города — это не то же, что `[]` (остановка есть, маршрутов нет).
+- **`routeAmount` — голое число** (`45`), не объект; неизвестный город отвечает `0`, и это не ошибка.
+- **Остановки маршрута приходят двумя направлениями в одном массиве** со сквозным `sequenceNumber`; на кольцевых маршрутах одна остановка встречается дважды с тем же `id` — это направления, а не дубли.
+- **`stationId` уникален только внутри города.** Стабильный ключ — `{cityId}/{stationId}`.
+- **Ответ `routes` весит сотни КБ**, потому что в каждом маршруте лежит вся нитка геометрии. Берите один раз на сессию и держите в памяти; живое положение бортов — это `busses()`, а не `routes()`.
+- Аутентификации нет нигде; кэша и ретраев в клиенте нет — если нужны, добавляйте сами.
+
+## Совместимость
+
+- Node.js ≥ 18 (глобальный `fetch`), плюс любой рантайм с fetch-подобной глобальной функцией или инъекцией `fetch`.
+- Сборки ESM и CommonJS с TypeScript-декларациями (`dist/index.js`, `dist/index.cjs`, `.d.ts` / `.d.cts`).
+- Ноль рантайм-зависимостей.
+- `fetch` инжектируется через `config.fetch` — для тестов, воркеров и прокси.
+
+## Разработка
+
+```bash
+npm ci
+npm test            # юнит-тесты на фикстурах, без сети
+npm run typecheck   # строгий tsc --noEmit
+npm run lint        # eslint + typescript-eslint
+npm run build       # ESM + CJS + .d.ts через tsup
+```
+
+Живые проверки идут в реальный сервис и включаются только явно:
+
+```bash
+# POSIX
+INFOBUS_LIVE=1 npm run test:live
+
+# Windows PowerShell
+$env:INFOBUS_LIVE="1"; npm run test:live
+```
+
+Отдельный смоук по собранному пакету:
+
+```bash
+node scripts/live-smoke.mjs
+```
+
+## Ссылки
+
+- Документация API (источник истины): [Unoffical-infobus/infobus-kz-unofficial](https://github.com/Unoffical-infobus/infobus-kz-unofficial)
+- Организация: [Unoffical-infobus](https://github.com/Unoffical-infobus)
+- Как внести вклад: [CONTRIBUTING.md](CONTRIBUTING.md)
+
+## Дисклеймер
+
+Это независимый неофициальный проект. Он не аффилирован с KazInterSoft и администрацией infobus.kz и не поддерживается вендором; данные и товарные знаки принадлежат их правообладателям. Используйте в соответствии с условиями исходного сервиса.
+
+## Лицензия
+
+[MIT](LICENSE)
