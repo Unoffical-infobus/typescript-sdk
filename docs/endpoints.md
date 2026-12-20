@@ -10,8 +10,7 @@ HTTP-путь, параметры, возвращаемый тип, пример
 
 - **Язык.** Явный аргумент `lang` важнее `config.lang` из конструктора.
   Сервер принимает `?lang=`, но на JSON-ответы он не влияет — локализуются
-  только языковые бандлы ([messages](#messageslang-string),
-  [messagesParsed](#messagesparsedlang-record-string-string)).
+  только языковые бандлы (`messages`, `messagesParsed` — разделы ниже).
 - **Кэша в клиенте нет.** Что сервер ответил, то и вернулось. Тяжёлые и
   редко меняющиеся списки (`allCities`, `stationCatalog`, `routes`) берите
   один раз на сессию сами.
@@ -21,30 +20,30 @@ HTTP-путь, параметры, возвращаемый тип, пример
 - **Завершающий слеш** на сервере — редирект `301`; клиент ходит только по
   каноническим путям без слеша, так что на практике он не встречается.
 
-Содержание:
+Содержание (разделы идут в том же порядке):
 
 | Метод | Путь |
 |---|---|
-| [`countries`](#countrieslang-lang) | `GET /api/countries` |
-| [`cities`](#citiescountryid-lang) | `GET /api/countries/{countryId}/cities` |
-| [`allCities`](#allcitieslang-lang) | `GET /cities` |
-| [`city`](#citycityid-lang) | `GET /cities/{cityId}` |
-| [`routes`](#routescityid-lang) | `GET /cities/{cityId}/routes` |
-| [`routeStations`](#routestationscityid-routeid-lang) | `GET /cities/{cityId}/routes/{routeId}/stations` |
-| [`stationCatalog`](#stationcatalogcityid-lang) | `GET /cities/{cityId}/stations` |
-| [`routesAtStation`](#routesatstationcityid-stationid) | `GET /cities/{cityId}/stations/{stationId}/routesatstation` |
-| [`busses`](#bussescityid-routeid) | `GET /cities/{cityId}/routes/{routeId}/busses` |
-| [`routeAmount`](#routeamountcityid) | `GET /cities/{cityId}/routeamount` |
-| [`busAmounts`](#busamountscityid) | `GET /cities/{cityId}/busamounts` |
-| [`prediction`](#predictioncityid-stationid) | `GET /cities/{cityId}/stations/{stationId}/prediction` |
-| [`findPath`](#findpathcityid-from-to) | `GET /cities/{cityId}/pathsbwpoints` |
-| [`sendRouteView`](#sendrouteviewinput) | `POST /statistic/add` |
-| [`sendStationView`](#sendstationviewinput) | `POST /statistic/add` |
-| [`messages`](#messageslang-string) | `GET /bundle/Messages_{lang}.properties` |
-| [`messagesParsed`](#messagesparsedlang-record-string-string) | `GET /bundle/Messages_{lang}.properties` |
-| [`closedRoads`](#closedroadscityid) | `GET /closedroads/cr/api/v1/roads/` |
-| [`transportTypes`](#transporttypes) | `GET /closedroads/cr/api/v1/transport-types/` |
-| [`timetableUrl`](#timetableurlparams) | (сборка URL, без сети) |
+| `countries` | `GET /api/countries` |
+| `cities` | `GET /api/countries/{countryId}/cities` |
+| `allCities` | `GET /cities` |
+| `city` | `GET /cities/{cityId}` |
+| `routes` | `GET /cities/{cityId}/routes` |
+| `routeStations` | `GET /cities/{cityId}/routes/{routeId}/stations` |
+| `stationCatalog` | `GET /cities/{cityId}/stations` |
+| `routesAtStation` | `GET /cities/{cityId}/stations/{stationId}/routesatstation` |
+| `busses` | `GET /cities/{cityId}/routes/{routeId}/busses` |
+| `routeAmount` | `GET /cities/{cityId}/routeamount` |
+| `busAmounts` | `GET /cities/{cityId}/busamounts` |
+| `prediction` | `GET /cities/{cityId}/stations/{stationId}/prediction` |
+| `findPath` | `GET /cities/{cityId}/pathsbwpoints` |
+| `sendRouteView` | `POST /statistic/add` |
+| `sendStationView` | `POST /statistic/add` |
+| `messages` | `GET /bundle/Messages_{lang}.properties` |
+| `messagesParsed` | `GET /bundle/Messages_{lang}.properties` |
+| `closedRoads` | `GET /closedroads/cr/api/v1/roads/` |
+| `transportTypes` | `GET /closedroads/cr/api/v1/transport-types/` |
+| `timetableUrl` | (сборка URL, без сети) |
 
 ---
 
@@ -97,6 +96,8 @@ const kz = await client.cities(1); // 13 городов
 - Если нужны сразу все города, дешевле [`allCities`](#allcitieslang-lang):
   один запрос вместо четырёх.
 
+<a id="allcitieslang-lang"></a>
+
 ## `allCities(lang?: Lang): Promise<CityDetail[]>`
 
 Все города сервиса одним запросом — `GET /cities`. 18 записей, ~9 КБ;
@@ -120,6 +121,8 @@ const cities = await client.allCities();
 - `message` — баннер города, может содержать HTML: вставляйте как разметку,
   без исполнения скриптов.
 
+<a id="citycityid-lang"></a>
+
 ## `city(cityId: number, lang?: Lang): Promise<CityDetail>`
 
 Детали города — `GET /cities/{cityId}`. Всё для инициализации карты: центр,
@@ -140,6 +143,8 @@ const city = await client.city(6);
 - Показ баннера: только при `displayMessage === true` и непустом `message`.
   Баннер не кэшируйте — `displayMessage` меняется от запроса к запросу.
 - Координаты — стартовая позиция карты, не границы города.
+
+<a id="routescityid-lang"></a>
 
 ## `routes(cityId: number, lang?: Lang): Promise<Route[]>`
 
@@ -235,6 +240,8 @@ const named = catalog.filter(s => s.lat !== 0 && s.lon !== 0);
   поиском. Рабочий пример — [рецепт поиска](./recipes.md#3-поиск-остановки-по-названию).
 - `description` — подпись для человека (город, адрес, `Табло`), часто
   пустая; логики на ней не строить.
+
+<a id="routesatstationcityid-stationid"></a>
 
 ## `routesAtStation(cityId: number, stationId: number): Promise<StationRouteId[] | null>`
 
@@ -335,6 +342,8 @@ console.log(formatLastSyncIso(lastSyncAt)); // 2026-12-20T11:25:51.000Z
   настроена телеметрия (так отвечает Астана и все организации из `AA`).
 - `lang` не принимает.
 
+<a id="predictioncityid-stationid"></a>
+
 ## `prediction(cityId: number, stationId: number): Promise<Prediction[]>`
 
 Прогноз прибытия на остановку —
@@ -408,6 +417,8 @@ const options = await client.findPath(6, from, to);
   с пересадками.
 - `lang` не принимает.
 
+<a id="sendrouteviewinput"></a>
+
 ## `sendRouteView(input: RouteViewStat): Promise<void>`
 
 Событие «открыли карточку маршрута» — `POST /statistic/add`,
@@ -439,6 +450,8 @@ client.sendStationView({ cid: 6, sid: 472, sn: 'Мясокомбинат (3)', t
 Подводные камни — те же, что у [`sendRouteView`](#sendrouteviewinput);
 `sn` передавайте как есть, вместе с хвостами в имени.
 
+<a id="messageslang-string"></a>
+
 ## `messages(lang?: Lang): Promise<string>`
 
 Сырой языковой бандл — `GET /bundle/Messages_{lang}.properties`. Доступны
@@ -458,6 +471,8 @@ const raw = await client.messages('ru');
 - Кэш-бастер `?_=` не добавляется: сервер его игнорирует.
 - Готовый разбор — [`messagesParsed`](#messagesparsedlang-record-string-string).
 
+<a id="messagesparsedlang-record-string-string"></a>
+
 ## `messagesParsed(lang?: Lang): Promise<Record<string, string>>`
 
 Разобранный языковой бандл — тот же файл плюс `parseProperties`.
@@ -476,6 +491,8 @@ getMessage(messages, 'НетТакого');  // 'НетТакого' — сам 
   `Record<string, string>`; безопасное чтение — только `getMessage`.
 - Один бандл = 38 ключей, состав одинаков во всех языках; гарантии на это
   нет — `getMessage` с fallback покрывает промахи.
+
+<a id="closedroadscityid"></a>
 
 ## `closedRoads(cityId: number): Promise<Paginated<ClosedRoad>>`
 
@@ -498,6 +515,8 @@ console.log(page.results, page.next);
   `null`; пустой `results` при непустом `next` — не повод останавливаться.
 - Загружайте сначала [`transportTypes`](#transporttypes): `ttype` записи
   ссылается на эти типы.
+
+<a id="transporttypes"></a>
 
 ## `transportTypes(): Promise<Paginated<TransportType>>`
 
