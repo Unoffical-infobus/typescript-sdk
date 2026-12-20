@@ -68,6 +68,7 @@ const required = [
   'CHANGELOG.md',
   'CONTRIBUTING.md',
   'ARCHITECTURE.md',
+  'SECURITY.md',
   'docs/README.md',
   'package.json',
 ];

@@ -287,6 +287,7 @@ node scripts/live-smoke.mjs
 - Документация API (источник истины): [Unoffical-infobus/infobus-kz-unofficial](https://github.com/Unoffical-infobus/infobus-kz-unofficial)
 - Организация: [Unoffical-infobus](https://github.com/Unoffical-infobus)
 - Как внести вклад: [CONTRIBUTING.md](CONTRIBUTING.md)
+- Политика безопасности: [SECURITY.md](SECURITY.md)
 
 ## Дисклеймер
 

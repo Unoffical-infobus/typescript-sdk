@@ -256,6 +256,7 @@ node scripts/live-smoke.mjs
 - API documentation (source of truth): [Unoffical-infobus/infobus-kz-unofficial](https://github.com/Unoffical-infobus/infobus-kz-unofficial)
 - Organization: [Unoffical-infobus](https://github.com/Unoffical-infobus)
 - Contributing: [CONTRIBUTING.md](CONTRIBUTING.md)
+- Security policy: [SECURITY.md](SECURITY.md)
 
 ## Disclaimer
 
