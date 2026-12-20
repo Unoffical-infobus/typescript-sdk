@@ -180,7 +180,7 @@ await client.routeAmount(6); // PostconditionViolationError, если в тел�
 
 ## Совместимость
 
-- Node.js ≥ 18.17 (глобальный `fetch`), плюс любой рантайм с fetch-подобной глобальной функцией или инъекцией `fetch`.
+- Node.js ≥ 22.18 (глобальный `fetch`), плюс любой рантайм с fetch-подобной глобальной функцией или инъекцией `fetch`.
 - Сборки ESM и CommonJS с TypeScript-декларациями (`dist/index.js`, `dist/index.cjs`, `.d.ts` / `.d.cts`).
 - Ноль рантайм-зависимостей. Исключение — `infobus-kz/contracts`: ему нужен явно установленный необязательный peer.
 - `fetch` инжектируется через `config.fetch` — для тестов, воркеров и прокси.
