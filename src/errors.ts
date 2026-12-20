@@ -32,6 +32,12 @@ export interface InfobusApiErrorInit {
    * не-JSON тела или готовое сообщение для таймаута.
    */
   detail?: string;
+  /**
+   * Значение заголовка `Retry-After` как пришло от сервера: секунды или
+   * HTTP-дата. Заполняется, только если сервер его прислал; разбирает его
+   * политика повторов.
+   */
+  retryAfter?: string;
 }
 
 /**
@@ -53,6 +59,8 @@ export class InfobusApiError extends InfobusError {
   readonly url: string;
   /** Сырое тело ответа без изменений. */
   readonly body: string;
+  /** `Retry-After` как пришёл, если сервер его прислал; иначе `undefined`. */
+  readonly retryAfter?: string;
 
   constructor(init: InfobusApiErrorInit) {
     const label = init.status > 0 ? `HTTP ${init.status}` : 'network';
@@ -64,6 +72,7 @@ export class InfobusApiError extends InfobusError {
     this.detail = init.detail;
     this.url = init.url;
     this.body = init.body;
+    this.retryAfter = init.retryAfter;
   }
 }
 
@@ -86,6 +95,11 @@ const MAX_DETAIL_LENGTH = 200;
  * `404 page not found` от приложения и HTML от nginx). Пустой объект `{}`
  * оставляет `code` и `detail` пустыми: разбирать там нечего.
  *
+ * @param status HTTP-статус; `0` — запрос не дошёл
+ * @param url абсолютный URL запроса
+ * @param body сырое тело ответа
+ * @param detail готовая причина, если её не надо доставать из тела
+ * @param retryAfter значение заголовка `Retry-After`, как пришло
  * @internal для модулей эндпоинтов: вызывать не нужно, `HttpCore` уже это делает.
  */
 export function createApiError(
@@ -93,9 +107,10 @@ export function createApiError(
   url: string,
   body: string,
   detail?: string,
+  retryAfter?: string,
 ): InfobusApiError {
   if (detail !== undefined) {
-    return new InfobusApiError({ status, url, body, detail });
+    return new InfobusApiError({ status, url, body, detail, retryAfter });
   }
 
   let code: number | undefined;
@@ -121,7 +136,7 @@ export function createApiError(
     }
   }
 
-  return new InfobusApiError({ status, url, body, code, detail: parsedDetail });
+  return new InfobusApiError({ status, url, body, code, detail: parsedDetail, retryAfter });
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

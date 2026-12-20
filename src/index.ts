@@ -9,6 +9,8 @@ export { InfobusClient } from './client';
 export { HttpCore } from './core';
 export { createCache, DEFAULT_CACHE_METHODS } from './cache';
 export type { CacheConfig, CacheOptions, TtlCache } from './cache';
+export { createRetryPolicy, DEFAULT_RETRY_STATUSES, withRetry } from './retry';
+export type { RetryConfig, RetryJitter, RetryOptions, RetryPolicy } from './retry';
 export type {
   FetchLike,
   FetchRequestInit,

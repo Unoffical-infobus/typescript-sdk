@@ -1,5 +1,8 @@
 import type { CacheConfig } from './cache';
 import { createApiError, InfobusError, InfobusParseError } from './errors';
+import type { InfobusApiError } from './errors';
+import { createRetryPolicy } from './retry';
+import type { RetryConfig, RetryPolicy } from './retry';
 
 /** Язык интерфейсных строк. Данные сервер не локализует — см. README. */
 export type Lang = 'ru' | 'kk' | 'en';
@@ -61,6 +64,23 @@ export interface InfobusConfig {
    * ```
    */
   cache?: CacheConfig | false;
+  /**
+   * Повторы для идемпотентных запросов. По умолчанию `false` — одна попытка,
+   * ровно как без ретраев.
+   *
+   * Повторяются только `GET`-запросы (`get`, `getText`): их безопасно
+   * повторить, ответ от этого не меняется. `POST /statistic/add`
+   * (`sendRouteView`, `sendStationView`) не повторяется никогда — это запись в
+   * чужую аналитику, и каждый повтор добавляет туда лишнее событие.
+   *
+   * `retries` по умолчанию `0`, поэтому `retry: {}` повторов не включает —
+   * число попыток нужно указать явно.
+   *
+   * ```ts
+   * new InfobusClient({ retry: { retries: 2 } }); // 503 → ещё две попытки
+   * ```
+   */
+  retry?: RetryConfig | false;
 }
 
 const DEFAULT_BASE_URL = 'https://infobus.kz';
@@ -85,6 +105,8 @@ export class HttpCore {
     timeoutMs: number;
     lang: Lang;
     fetch: FetchLike;
+    /** Собранная политика повторов; `null` — повторов нет. */
+    retry: RetryPolicy | null;
   };
 
   constructor(config: InfobusConfig = {}) {
@@ -105,6 +127,7 @@ export class HttpCore {
       timeoutMs,
       lang,
       fetch: config.fetch ?? defaultFetch(),
+      retry: resolveRetry(config.retry),
     };
   }
 
@@ -132,14 +155,24 @@ export class HttpCore {
       : `${this.config.baseUrl}${normalizedPath}`;
   }
 
-  /** GET + `JSON.parse`. Не-2xx → {@link InfobusApiError}, битый JSON → {@link InfobusParseError}. */
+  /**
+   * GET + `JSON.parse`. Не-2xx → {@link InfobusApiError}, битый JSON → {@link InfobusParseError}.
+   *
+   * При включённом `retry` запрос повторяется по политике. Разбор тела входит в
+   * попытку: `InfobusParseError` политика не повторяет — повтор принёс бы тот же
+   * битый ответ.
+   */
   async get<T>(path: string, query?: Record<string, QueryValue>): Promise<T> {
     const url = this.url(path, query);
+    return this.retrying(() => this.getOnce<T>(url));
+  }
+
+  private async getOnce<T>(url: string): Promise<T> {
     const response = await this.send(url, 'GET');
     const body = await readBody(response);
 
     if (!response.ok) {
-      throw createApiError(response.status, url, body);
+      throw apiError(response, url, body);
     }
 
     try {
@@ -168,11 +201,15 @@ export class HttpCore {
    */
   async getText(path: string, query?: Record<string, QueryValue>): Promise<string> {
     const url = this.url(path, query);
+    return this.retrying(() => this.getTextOnce(url));
+  }
+
+  private async getTextOnce(url: string): Promise<string> {
     const response = await this.send(url, 'GET', { headers: { accept: 'text/plain' } });
     const body = await readBody(response);
 
     if (!response.ok) {
-      throw createApiError(response.status, url, body);
+      throw apiError(response, url, body);
     }
 
     return body;
@@ -181,6 +218,11 @@ export class HttpCore {
   /**
    * POST с телом `application/x-www-form-urlencoded` (контракт `POST /statistic/add`).
    * Тело ответа не разбирается: сервис отвечает `{}`.
+   *
+   * Не повторяется никогда, даже при включённом `retry`: это запись в чужую
+   * аналитику, и повтор после таймаута добавит событие второй раз. `fetch` при
+   * таймауте не знает, дошёл ли запрос, — значит, идемпотентным такой повтор
+   * назвать нельзя.
    */
   async postForm(
     path: string,
@@ -203,8 +245,20 @@ export class HttpCore {
     const text = await readBody(response);
 
     if (!response.ok) {
-      throw createApiError(response.status, url, text);
+      throw apiError(response, url, text);
     }
+  }
+
+  /**
+   * Прогоняет попытку через политику повторов, если она включена.
+   *
+   * Повтор живёт здесь, а не в методах эндпоинтов: `api/*` про ретраи не знают,
+   * а кэш клиента вызывает `get`/`getText` внутри своей загрузки — поэтому в
+   * кэш попадает только успешный ответ, а не каждая попытка.
+   */
+  private retrying<T>(attempt: () => Promise<T>): Promise<T> {
+    const retry = this.config.retry;
+    return retry === null ? attempt() : retry.run(attempt);
   }
 
   private async send(
@@ -236,6 +290,31 @@ export class HttpCore {
       }
     }
   }
+}
+
+/**
+ * Собирает ошибку ответа и заодно забирает `Retry-After`, если он есть.
+ *
+ * Заголовок читается здесь, а разбирается в политике повторов: `HttpCore` не
+ * должен знать, что в `Retry-After` бывают секунды и HTTP-даты.
+ */
+function apiError(response: FetchResponseLike, url: string, body: string): InfobusApiError {
+  const retryAfter = response.headers?.get('retry-after') ?? undefined;
+  return createApiError(response.status, url, body, undefined, retryAfter);
+}
+
+/**
+ * Готовит политику повторов из конфига.
+ *
+ * `retries: 0` (в том числе `retry: {}`) — это выключено: оборачивать запрос в
+ * цикл из одной итерации незачем.
+ */
+function resolveRetry(config: RetryConfig | false | undefined): RetryPolicy | null {
+  if (config === undefined || config === false) {
+    return null;
+  }
+  const policy = createRetryPolicy(config);
+  return policy.retries > 0 ? policy : null;
 }
 
 function normalizeBaseUrl(baseUrl: string): string {
