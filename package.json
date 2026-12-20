@@ -39,6 +39,7 @@
     "CONTRIBUTING.md",
     "ARCHITECTURE.md",
     "SECURITY.md",
+    "RELEASE.md",
     "LICENSE"
   ],
   "sideEffects": false,

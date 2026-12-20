@@ -282,6 +282,9 @@ npx cross-env INFOBUS_LIVE=1 INFOBUS_BASE_URL=https://infobus.kz vitest run test
 node scripts/live-smoke.mjs
 ```
 
+Выпуск версии — версия и CHANGELOG, тег, provenance, проверка после публикации и
+откат — отдельный чеклист: [RELEASE.md](RELEASE.md).
+
 ## Ссылки
 
 - Документация API (источник истины): [Unoffical-infobus/infobus-kz-unofficial](https://github.com/Unoffical-infobus/infobus-kz-unofficial)
