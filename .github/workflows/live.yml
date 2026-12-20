@@ -30,3 +30,6 @@ jobs:
 
       # публичный API, никаких секретов
       - run: node scripts/live-smoke.mjs
+
+      # сверка с опубликованной спекой: вендор поменял эндпоинт — видно здесь
+      - run: node scripts/drift-check.mjs
