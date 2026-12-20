@@ -8,9 +8,12 @@
  * ВАЖНО: не импортируйте здесь файлы, которых ещё не существует — сборка
  * должна проходить на любой стадии параллельной работы.
  */
+export type * from './amounts';
 export type * from './common';
 export type * from './geo';
+export type * from './path';
 export type * from './prediction';
 export type * from './routes';
 export type * from './stations';
+export type * from './stats';
 export type * from './telemetry';
