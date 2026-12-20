@@ -28,6 +28,19 @@ node examples/quickstart.mjs
 | [route-map.mjs](./route-map.mjs)           | геометрия маршрута: bbox, длина нитки по Haversine, число точек                                                                                                                      | `routes`                                      |
 | [contracts.mjs](./contracts.mjs)           | заготовка под опциональные контракты: `strict`/`warn` и `PreconditionViolationError`. Пока ветка `feature/contracts` не влита, скрипт ничего не импортирует и честно об этом говорит | —                                             |
 
+## Страница из CDN
+
+[cdn.html](./cdn.html) — обратная сторона примеров: не скрипт на собранном
+пакете, а страница, которая грузит модуль как модуль (без сборки и без
+зависимостей) и делает один вызов `routeAmount(6)`. Открывать её нужно по http:
+из `file://` браузер модули не грузит.
+
+```bash
+npm ci && npm run build        # пока пакета нет в npm, страница берётся за dist
+python -m http.server 8000     # или любой статический сервер, из корня репозитория
+# http://localhost:8000/examples/cdn.html
+```
+
 ## Команды
 
 ```bash
