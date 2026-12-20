@@ -66,3 +66,7 @@ infobus.kz (онлайн-мониторинг общественного тра�
 
 Внутреннее устройство слоёв — `core` → `api` → `client` — описано в
 [ARCHITECTURE.md](../ARCHITECTURE.md); для использования пакета оно не нужно.
+
+## Проверки
+
+Типы публичного API стерегутся компиляционными тестами: `npm run test:types` прогоняет `vitest --typecheck` по `tests/types.test-d.ts`.
