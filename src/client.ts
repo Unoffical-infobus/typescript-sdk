@@ -21,15 +21,16 @@ import { getClosedRoads, getTransportTypes, timetableUrl } from './api/tools';
 import type { Paginated, TimetableUrlParams } from './api/tools';
 import { HttpCore } from './core';
 import type { InfobusConfig, Lang } from './core';
+import { createCache, resolveCacheMethods } from './cache';
+import type { TtlCache } from './cache';
 
 /**
  * Клиент публичного API infobus.kz.
  *
- * Методы повторяют эндпоинты один к одному и делегируют в `src/api/*`: ни
- * кэша, ни ретраев, ни нормализации полей здесь нет — что сервер ответил, то и
- * вернулось. Кэширование — забота вызывающего: `allCities()`,
- * `stationCatalog()` и `routes()` меняются редко, но весят от десятков
- * килобайт до сотен, так что их обычно берут один раз на сессию.
+ * Методы повторяют эндпоинты один к одному и делегируют в `src/api/*`: ретраев
+ * и нормализации полей здесь нет — что сервер ответил, то и вернулось. Кэш
+ * ответов опционален: включается через `cache` в конфиге, по умолчанию выключен
+ * и поведение не меняет (см. {@link InfobusClient.clearCache}).
  *
  * Язык резолвится одинаково во всех методах: явный аргумент `lang`, а если его
  * нет — `core.config.lang`. Сервер `?lang=` у JSON-путей игнорирует (реально
@@ -44,8 +45,19 @@ export class InfobusClient {
   /** Транспорт: URL, таймауты, разбор ошибок. */
   readonly core: HttpCore;
 
+  /** `null`, когда кэш выключен: тогда вызовы идут мимо него. */
+  private readonly responseCache: TtlCache<unknown> | null;
+  /** Методы, которые реально кэшируются: пересечение конфига с политикой. */
+  private readonly cacheMethods: ReadonlySet<string>;
+
   constructor(config?: InfobusConfig) {
     this.core = new HttpCore(config);
+    const cache = config?.cache;
+    this.responseCache =
+      cache === undefined || cache === false
+        ? null
+        : createCache<unknown>({ ttlMs: cache.ttlMs, maxEntries: cache.maxEntries });
+    this.cacheMethods = resolveCacheMethods(cache === false ? [] : cache?.methods);
   }
 
   /**
@@ -57,7 +69,8 @@ export class InfobusClient {
    * @param lang язык запроса; по умолчанию `core.config.lang`; на ответ не влияет
    */
   countries(lang?: Lang): Promise<Country[]> {
-    return getCountries(this.core, this.resolveLang(lang));
+    const resolved = this.resolveLang(lang);
+    return this.cached('countries', [resolved], () => getCountries(this.core, resolved));
   }
 
   /**
@@ -71,43 +84,50 @@ export class InfobusClient {
    * @param lang язык запроса; по умолчанию `core.config.lang`; на ответ не влияет
    */
   cities(countryId: number, lang?: Lang): Promise<City[]> {
-    return getCities(this.core, countryId, this.resolveLang(lang));
+    const resolved = this.resolveLang(lang);
+    return this.cached('cities', [countryId, resolved], () =>
+      getCities(this.core, countryId, resolved),
+    );
   }
 
   /**
    * Все города сервиса одним запросом — `GET /cities`.
    *
-   * Замена цепочке «страны → города страны». Список меняется редко, но не
-   * кэшируется здесь намеренно: возьмите его один раз на сессию сами.
+   * Замена цепочке «страны → города страны». Список меняется редко: с
+   * включённым `cache` он живёт в кэше, без кэша держите его в памяти сами.
    * `message` — баннер города, может содержать HTML — вставляйте как разметку,
    * без исполнения скриптов.
    *
    * @param lang язык запроса; по умолчанию `core.config.lang`; на ответ не влияет
    */
   allCities(lang?: Lang): Promise<CityDetail[]> {
-    return getAllCities(this.core, this.resolveLang(lang));
+    const resolved = this.resolveLang(lang);
+    return this.cached('allCities', [resolved], () => getAllCities(this.core, resolved));
   }
 
   /**
    * Детали города — `GET /cities/{cityId}`.
    *
    * Всё для инициализации карты: центр (`lat`/`lon`), `mapZoom`, слои
-   * `mapLayers` и баннер `message`. Несуществующий город — `404`; баннер не
-   * кэшируется, потому что `displayMessage` может меняться от запроса к запросу.
+   * `mapLayers` и баннер `message`. Несуществующий город — `404`. Баннер
+   * `displayMessage` может меняться от запроса к запросу, поэтому с включённым
+   * кэшем он отстаёт на `ttlMs`.
    *
    * @param cityId идентификатор города
    * @param lang язык запроса; по умолчанию `core.config.lang`; на ответ не влияет
    */
   city(cityId: number, lang?: Lang): Promise<CityDetail> {
-    return getCity(this.core, cityId, this.resolveLang(lang));
+    const resolved = this.resolveLang(lang);
+    return this.cached('city', [cityId, resolved], () => getCity(this.core, cityId, resolved));
   }
 
   /**
    * Маршруты города — `GET /cities/{cityId}/routes`.
    *
    * Самый тяжёлый ответ API: в каждой записи лежит вся нитка `location`,
-   * поэтому сотни килобайт на город. Берите один раз и держите в памяти;
-   * живое положение бортов — это {@link busses}, а не этот список.
+   * поэтому сотни килобайт на город. Возьмите один раз — или включите `cache`,
+   * он ровно для таких ответов, — и держите в памяти; живое положение бортов —
+   * это {@link busses}, а не этот список.
    *
    * `routeNumber` — строка (`"1"`, `"А-Ш"`), к числу не приводить.
    * `busreportRouteId` — ключ для {@link routeStations}, {@link busses},
@@ -119,7 +139,8 @@ export class InfobusClient {
    * @param lang язык запроса; по умолчанию `core.config.lang`; на ответ не влияет
    */
   routes(cityId: number, lang?: Lang): Promise<Route[]> {
-    return getRoutes(this.core, cityId, this.resolveLang(lang));
+    const resolved = this.resolveLang(lang);
+    return this.cached('routes', [cityId, resolved], () => getRoutes(this.core, cityId, resolved));
   }
 
   /**
@@ -153,7 +174,10 @@ export class InfobusClient {
    * @param lang язык запроса; по умолчанию `core.config.lang`; на ответ не влияет
    */
   stationCatalog(cityId: number, lang?: Lang): Promise<CityStation[]> {
-    return getStationCatalog(this.core, cityId, this.resolveLang(lang));
+    const resolved = this.resolveLang(lang);
+    return this.cached('stationCatalog', [cityId, resolved], () =>
+      getStationCatalog(this.core, cityId, resolved),
+    );
   }
 
   /**
@@ -283,7 +307,8 @@ export class InfobusClient {
    * @param lang язык бандла; по умолчанию `core.config.lang`
    */
   messages(lang?: Lang): Promise<string> {
-    return getMessages(this.core, this.resolveLang(lang));
+    const resolved = this.resolveLang(lang);
+    return this.cached('messages', [resolved], () => getMessages(this.core, resolved));
   }
 
   /**
@@ -295,7 +320,8 @@ export class InfobusClient {
    * @param lang язык бандла; по умолчанию `core.config.lang`
    */
   messagesParsed(lang?: Lang): Promise<Record<string, string>> {
-    return getMessagesParsed(this.core, this.resolveLang(lang));
+    const resolved = this.resolveLang(lang);
+    return this.cached('messagesParsed', [resolved], () => getMessagesParsed(this.core, resolved));
   }
 
   /**
@@ -342,6 +368,27 @@ export class InfobusClient {
   }
 
   /**
+   * Очищает кэш ответов.
+   *
+   * Пригодится, когда справочники поменялись у вас на глазах (новый маршрут,
+   * правка баннера), а ждать TTL не хочется. Кэш выключен — ничего не делает.
+   */
+  clearCache(): void {
+    this.responseCache?.clear();
+  }
+
+  /**
+   * Сколько свежих ответов сейчас лежит в кэше.
+   *
+   * Кэш выключен — `{ size: 0 }`, так что метод можно звать, не проверяя
+   * конфиг. Внутренности кэша наружу не отдаются: он живёт ровно столько,
+   * сколько живёт клиент.
+   */
+  cacheStats(): { size: number } {
+    return { size: this.responseCache?.size ?? 0 };
+  }
+
+  /**
    * Единое правило языка: явный аргумент важнее конфига.
    *
    * Отдельный метод, чтобы дефолт жил в одном месте и не разъезжался между
@@ -350,4 +397,63 @@ export class InfobusClient {
   private resolveLang(lang?: Lang): Lang {
     return lang ?? this.core.config.lang;
   }
+
+  /**
+   * Отдаёт ответ из кэша или грузит его и кладёт в кэш.
+   *
+   * Ключ — имя метода плюс аргументы (после резолва языка), поэтому
+   * `countries('ru')` и `countries('kk')` — разные записи. Ошибки не кэшируются:
+   * сеть могла отвалиться на секунду, и следующий вызов должен сходить снова.
+   *
+   * Параллельные одинаковые вызовы, которые стартовали до ответа первого, уйдут
+   * в сеть дважды — дедупликации в полёте нет, только после ответа.
+   */
+  private cached<T>(method: string, args: readonly unknown[], load: () => Promise<T>): Promise<T> {
+    const cache = this.responseCache;
+    if (cache === null || !this.cacheMethods.has(method)) {
+      return load();
+    }
+
+    const key = cacheKey(method, args);
+    const hit = cache.get(key);
+    if (hit !== undefined) {
+      return Promise.resolve(hit as T);
+    }
+
+    const pending = load();
+    // ошибку не запоминаем: вторая ветка нужна, чтобы не всплыл unhandled rejection
+    void pending.then(
+      (value) => cache.set(key, value),
+      () => undefined,
+    );
+    return pending;
+  }
+}
+
+/**
+ * Ключ кэша: `метод(аргументы)`.
+ *
+ * Аргументы сериализуются детерминированно — ключи объектов сортируются, —
+ * чтобы один и тот же вызов не промахивался мимо кэша из-за порядка полей.
+ */
+function cacheKey(method: string, args: readonly unknown[]): string {
+  return `${method}(${args.map(serializeArg).join(',')})`;
+}
+
+function serializeArg(value: unknown): string {
+  if (value === undefined) {
+    return 'undefined';
+  }
+  if (value === null || typeof value !== 'object') {
+    return JSON.stringify(value);
+  }
+  if (Array.isArray(value)) {
+    return `[${value.map(serializeArg).join(',')}]`;
+  }
+
+  const entries = Object.entries(value as Record<string, unknown>)
+    .filter(([, field]) => field !== undefined)
+    .sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0));
+
+  return `{${entries.map(([key, field]) => `${JSON.stringify(key)}:${serializeArg(field)}`).join(',')}}`;
 }

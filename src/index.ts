@@ -7,6 +7,8 @@
  */
 export { InfobusClient } from './client';
 export { HttpCore } from './core';
+export { createCache, DEFAULT_CACHE_METHODS } from './cache';
+export type { CacheConfig, CacheOptions, TtlCache } from './cache';
 export type {
   FetchLike,
   FetchRequestInit,

@@ -1,3 +1,4 @@
+import type { CacheConfig } from './cache';
 import { createApiError, InfobusError, InfobusParseError } from './errors';
 
 /** Язык интерфейсных строк. Данные сервер не локализует — см. README. */
@@ -40,6 +41,26 @@ export interface InfobusConfig {
   lang?: Lang;
   /** Свой транспорт: тесты, воркеры, прокси. По умолчанию `globalThis.fetch`. */
   fetch?: FetchLike;
+  /**
+   * Кэш ответов в памяти. По умолчанию `false` — клиент ничего не запоминает.
+   *
+   * Кэшируются только справочные методы (`countries`, `cities`, `allCities`,
+   * `city`, `routes`, `stationCatalog`, `messages`, `messagesParsed`) и только
+   * те, что перечислены в `methods`. Живые данные — `busses`, `prediction`,
+   * `routesAtStation`, `busAmounts`, `routeAmount`, `findPath`, `closedRoads`,
+   * `transportTypes` — не кэшируются никогда: устаревший ответ там не менее
+   * правдоподобен, чем свежий, поэтому такой кэш молча врёт вместо того, чтобы
+   * ошибиться заметно.
+   *
+   * Значение хранится по ссылке, без копирования: ответы считаются
+   * неизменяемыми, поэтому не мутируйте то, что вернул метод.
+   *
+   * ```ts
+   * new InfobusClient({ cache: { ttlMs: 60_000 } }); // только справочники, минута
+   * new InfobusClient({ cache: { ttlMs: Infinity, methods: ['routes'] } }); // только маршруты
+   * ```
+   */
+  cache?: CacheConfig | false;
 }
 
 const DEFAULT_BASE_URL = 'https://infobus.kz';
