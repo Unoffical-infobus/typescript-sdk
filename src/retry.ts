@@ -45,7 +45,7 @@ export interface RetryOptions {
    */
   shouldRetry?: (error: unknown, attempt: number) => boolean;
   /**
-   * Отмена: аборченный сигнал выключает повторы, а пауза между попытками
+   * Отмена: отменённый сигнал выключает повторы, а пауза между попытками
    * прерывается сразу, не досыпая остаток.
    */
   signal?: AbortSignal;
