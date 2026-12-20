@@ -26,9 +26,7 @@ export interface MockResponse {
  * - функция — когда ответ зависит от запроса (например, ждать `signal`).
  */
 export type MockHandler =
-  | MockResponse
-  | Error
-  | ((call: MockCall) => MockResponse | Promise<MockResponse>);
+  MockResponse | Error | ((call: MockCall) => MockResponse | Promise<MockResponse>);
 
 /** Результат {@link captureFetch}. */
 export interface CaptureFetchResult {

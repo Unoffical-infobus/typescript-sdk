@@ -20,7 +20,8 @@
 npm i github:Unoffical-infobus/typescript-sdk
 ```
 
-После публикации установка сведётся к обычному `npm i infobus-kz`.
+Как только пакет опубликуют — `npm i infobus-kz`, и в коде ничего менять не
+нужно: импорты остаются `infobus-kz` и `infobus-kz/contracts`.
 
 ## Быстрый старт
 
@@ -263,11 +264,15 @@ npm run build       # ESM + CJS + .d.ts через tsup
 Живые проверки идут в реальный сервис и включаются только явно:
 
 ```bash
-# POSIX
-INFOBUS_LIVE=1 npm run test:live
+npm run test:live
+```
 
-# Windows PowerShell
-$env:INFOBUS_LIVE="1"; npm run test:live
+Скрипт выставляет `INFOBUS_LIVE=1` через `cross-env`, поэтому команда одинаковая
+в bash, cmd и PowerShell. Чтобы прогнать тест против другого хоста, задайте
+базовый URL сами:
+
+```bash
+npx cross-env INFOBUS_LIVE=1 INFOBUS_BASE_URL=https://infobus.kz vitest run tests/live.test.ts
 ```
 
 Отдельный смоук по собранному пакету:

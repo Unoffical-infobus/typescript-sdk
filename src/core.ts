@@ -189,12 +189,16 @@ export class HttpCore {
 
     const timeoutMs = config.timeoutMs ?? DEFAULT_TIMEOUT_MS;
     if (!Number.isFinite(timeoutMs) || timeoutMs < 0) {
-      throw new TypeError(`timeoutMs must be a non-negative number, got ${String(config.timeoutMs)}`);
+      throw new TypeError(
+        `timeoutMs must be a non-negative number, got ${String(config.timeoutMs)}`,
+      );
     }
 
     const lang = config.lang ?? 'ru';
     if (!LANGUAGES.includes(lang)) {
-      throw new TypeError(`lang must be one of ${LANGUAGES.join(', ')}, got ${String(config.lang)}`);
+      throw new TypeError(
+        `lang must be one of ${LANGUAGES.join(', ')}, got ${String(config.lang)}`,
+      );
     }
 
     this.config = {
@@ -239,6 +243,8 @@ export class HttpCore {
    * в прошлый раз. Поле ставится синхронно в начале отправки, до первого
    * `await`, поэтому клиент успевает прочитать его сразу после вызова
    * загрузчика.
+   *
+   * @internal зовёт только `InfobusClient`, наружу это не нужно
    */
   lastUrl(): string | null {
     return this.sentUrl;
@@ -253,6 +259,8 @@ export class HttpCore {
    *
    * @param method HTTP-метод запроса, который обслужил кэш
    * @param url URL, за которым кэш сходил в сеть
+   *
+   * @internal зовёт только `InfobusClient`, наружу это не нужно
    */
   reportCacheHit(method: string, url: string): void {
     callHook(this.config.hooks.onResponse, {

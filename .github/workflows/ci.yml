@@ -34,6 +34,8 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm run lint
+      # markdown в репо не prettier-clean, поэтому проверяем только код
+      - run: npx prettier --check "src/**/*.ts" "tests/**/*.ts" "scripts/**/*.mjs" "examples/*.mjs"
       - run: npm test
       - run: npm run test:types
       - run: npm run build
