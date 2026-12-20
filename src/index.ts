@@ -12,11 +12,15 @@ export type { CacheConfig, CacheOptions, TtlCache } from './cache';
 export { createRetryPolicy, DEFAULT_RETRY_STATUSES, withRetry } from './retry';
 export type { RetryConfig, RetryJitter, RetryOptions, RetryPolicy } from './retry';
 export type {
+  ErrorHookInfo,
   FetchLike,
   FetchRequestInit,
   FetchResponseLike,
   InfobusConfig,
   QueryValue,
+  RequestHookInfo,
+  RequestHooks,
+  ResponseHookInfo,
 } from './core';
 export { InfobusError, InfobusApiError, InfobusParseError } from './errors';
 export type { InfobusApiErrorInit } from './errors';

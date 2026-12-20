@@ -34,6 +34,55 @@ export interface FetchRequestInit {
  */
 export type FetchLike = (url: string, init?: FetchRequestInit) => Promise<FetchResponseLike>;
 
+/** Что хук узнаёт о попытке: с чего начинается любое событие. */
+export interface RequestHookInfo {
+  /** HTTP-метод: `GET` или `POST`. */
+  method: string;
+  /** Абсолютный URL запроса. */
+  url: string;
+  /** Номер попытки, с единицы. Повторы политики увеличивают его. */
+  attempt: number;
+}
+
+/** Событие `onResponse`: HTTP-обмен состоялся, ответ пришёл. */
+export interface ResponseHookInfo extends RequestHookInfo {
+  /** HTTP-статус ответа, в том числе не-2xx. */
+  status: number;
+  /** Миллисекунды от начала попытки до ответа; тело ещё не читали. У кэша — `0`. */
+  durationMs: number;
+  /** `true` — ответ взят из кэша клиента, в сеть запрос не уходил. */
+  cached: boolean;
+}
+
+/** Событие `onError`: попытка падает, вызывающему летит ошибка. */
+export interface ErrorHookInfo extends RequestHookInfo {
+  /** Миллисекунды от начала попытки до отказа. */
+  durationMs: number;
+  /** Ошибка, которую вот-вот выбросят: та же самая, а не её описание. */
+  error: unknown;
+}
+
+/**
+ * Хуки жизненного цикла запроса — поле {@link InfobusConfig.hooks}.
+ *
+ * Живут ради телеметрии: логирование, метрики, трейсинг без обёрток вокруг
+ * клиента. Запрос не меняют и его результат не трогают.
+ *
+ * - `onRequest` — перед каждой попыткой, включая повторы политики;
+ * - `onResponse` — когда ответ пришёл: и на `2xx`, и на `404`;
+ * - `onError` — когда попытка падает: сеть, таймаут, чтение тела, разбор JSON.
+ *
+ * Хуки синхронные и неблокирующие: клиент их не ждёт, а всё, что из них
+ * вылетело (включая отказ асинхронного хука), глотается молча. Сломанный
+ * логгер не имеет права уронить запрос — иначе телеметрия станет ещё одной
+ * точкой отказа на пути к данным.
+ */
+export interface RequestHooks {
+  onRequest?(info: RequestHookInfo): void;
+  onResponse?(info: ResponseHookInfo): void;
+  onError?(info: ErrorHookInfo): void;
+}
+
 /** Настройки клиента. Все поля необязательны. */
 export interface InfobusConfig {
   /** База API. По умолчанию `https://infobus.kz`. */
@@ -81,6 +130,27 @@ export interface InfobusConfig {
    * ```
    */
   retry?: RetryConfig | false;
+  /**
+   * Хуки жизненного цикла запроса: логирование, метрики, трейсинг. По
+   * умолчанию не заданы — клиент не зовёт ничего.
+   *
+   * Отправка каждой попытки — `onRequest`, пришедший ответ — `onResponse`,
+   * упавшая попытка — `onError`. Повторы политики видны как отдельные попытки:
+   * `attempt` растёт с единицы. Попадание в кэш — это `onResponse` с
+   * `cached: true` и `durationMs: 0`, без `onRequest`: в сеть никто не ходил.
+   *
+   * ```ts
+   * new InfobusClient({
+   *   hooks: {
+   *     onRequest: ({ method, url, attempt }) => log.debug({ method, url, attempt }, 'infobus'),
+   *     onResponse: ({ status, durationMs, cached }) =>
+   *       metrics.timing('infobus.request', durationMs, { status, cached }),
+   *     onError: ({ error, url }) => log.warn({ err: error, url }, 'infobus failed'),
+   *   },
+   * });
+   * ```
+   */
+  hooks?: RequestHooks;
 }
 
 const DEFAULT_BASE_URL = 'https://infobus.kz';
@@ -107,7 +177,12 @@ export class HttpCore {
     fetch: FetchLike;
     /** Собранная политика повторов; `null` — повторов нет. */
     retry: RetryPolicy | null;
+    /** Хуки жизненного цикла запроса; пустой объект — не заданы. */
+    hooks: RequestHooks;
   };
+
+  /** URL последнего запроса, собранного транспортом. См. {@link HttpCore.lastUrl}. */
+  private sentUrl: string | null = null;
 
   constructor(config: InfobusConfig = {}) {
     const baseUrl = normalizeBaseUrl(config.baseUrl ?? DEFAULT_BASE_URL);
@@ -128,6 +203,7 @@ export class HttpCore {
       lang,
       fetch: config.fetch ?? defaultFetch(),
       retry: resolveRetry(config.retry),
+      hooks: config.hooks ?? {},
     };
   }
 
@@ -156,6 +232,40 @@ export class HttpCore {
   }
 
   /**
+   * URL, который транспорт собрал для последнего запроса.
+   *
+   * Нужен клиенту: при попадании в кэш запрос никуда не уходит, а хук
+   * `onResponse` всё равно должен назвать тот URL, за которым кэш ходил в сеть
+   * в прошлый раз. Поле ставится синхронно в начале отправки, до первого
+   * `await`, поэтому клиент успевает прочитать его сразу после вызова
+   * загрузчика.
+   */
+  lastUrl(): string | null {
+    return this.sentUrl;
+  }
+
+  /**
+   * Сообщает хуку `onResponse` о попадании в кэш.
+   *
+   * Зовёт `InfobusClient`: кэш живёт у него, а то, как выглядят хуки, — дело
+   * транспорта. Запроса не было, поэтому `durationMs: 0` и `cached: true`, а
+   * статус — `200`: ошибки не кэшируются, в кэше лежат только успешные ответы.
+   *
+   * @param method HTTP-метод запроса, который обслужил кэш
+   * @param url URL, за которым кэш сходил в сеть
+   */
+  reportCacheHit(method: string, url: string): void {
+    callHook(this.config.hooks.onResponse, {
+      method,
+      url,
+      attempt: 1,
+      status: 200,
+      durationMs: 0,
+      cached: true,
+    });
+  }
+
+  /**
    * GET + `JSON.parse`. Не-2xx → {@link InfobusApiError}, битый JSON → {@link InfobusParseError}.
    *
    * При включённом `retry` запрос повторяется по политике. Разбор тела входит в
@@ -164,12 +274,13 @@ export class HttpCore {
    */
   async get<T>(path: string, query?: Record<string, QueryValue>): Promise<T> {
     const url = this.url(path, query);
-    return this.retrying(() => this.getOnce<T>(url));
+    return this.retrying((attempt) => this.getOnce<T>(url, attempt));
   }
 
-  private async getOnce<T>(url: string): Promise<T> {
-    const response = await this.send(url, 'GET');
-    const body = await readBody(response);
+  private async getOnce<T>(url: string, attempt: number): Promise<T> {
+    const ctx: Attempt = { method: 'GET', url, attempt, startedAt: Date.now() };
+    const response = await this.send(ctx);
+    const body = await this.readBody(ctx, response);
 
     if (!response.ok) {
       throw apiError(response, url, body);
@@ -178,7 +289,11 @@ export class HttpCore {
     try {
       return JSON.parse(body) as T;
     } catch (error) {
-      throw new InfobusParseError(`Response from ${url} is not valid JSON`, { cause: error });
+      const failure = new InfobusParseError(`Response from ${url} is not valid JSON`, {
+        cause: error,
+      });
+      this.notifyError(ctx, failure);
+      throw failure;
     }
   }
 
@@ -201,12 +316,13 @@ export class HttpCore {
    */
   async getText(path: string, query?: Record<string, QueryValue>): Promise<string> {
     const url = this.url(path, query);
-    return this.retrying(() => this.getTextOnce(url));
+    return this.retrying((attempt) => this.getTextOnce(url, attempt));
   }
 
-  private async getTextOnce(url: string): Promise<string> {
-    const response = await this.send(url, 'GET', { headers: { accept: 'text/plain' } });
-    const body = await readBody(response);
+  private async getTextOnce(url: string, attempt: number): Promise<string> {
+    const ctx: Attempt = { method: 'GET', url, attempt, startedAt: Date.now() };
+    const response = await this.send(ctx, { headers: { accept: 'text/plain' } });
+    const body = await this.readBody(ctx, response);
 
     if (!response.ok) {
       throw apiError(response, url, body);
@@ -238,11 +354,12 @@ export class HttpCore {
       body.append(key, String(value));
     }
 
-    const response = await this.send(url, 'POST', {
+    const ctx: Attempt = { method: 'POST', url, attempt: 1, startedAt: Date.now() };
+    const response = await this.send(ctx, {
       headers: { 'content-type': 'application/x-www-form-urlencoded; charset=UTF-8' },
       body: body.toString(),
     });
-    const text = await readBody(response);
+    const text = await this.readBody(ctx, response);
 
     if (!response.ok) {
       throw apiError(response, url, text);
@@ -255,41 +372,103 @@ export class HttpCore {
    * Повтор живёт здесь, а не в методах эндпоинтов: `api/*` про ретраи не знают,
    * а кэш клиента вызывает `get`/`getText` внутри своей загрузки — поэтому в
    * кэш попадает только успешный ответ, а не каждая попытка.
+   *
+   * Номер попытки считается здесь же: политика знает его внутри, но наружу
+   * отдаёт только решение о повторе. Счётчик повторяет её нумерацию один в
+   * один — первая попытка это `1`, — поэтому хуки и `shouldRetry` говорят об
+   * одном и том же.
    */
-  private retrying<T>(attempt: () => Promise<T>): Promise<T> {
+  private retrying<T>(task: (attempt: number) => Promise<T>): Promise<T> {
     const retry = this.config.retry;
-    return retry === null ? attempt() : retry.run(attempt);
+    if (retry === null) {
+      return task(1);
+    }
+
+    let attempt = 0;
+    return retry.run(() => {
+      attempt += 1;
+      return task(attempt);
+    });
   }
 
   private async send(
-    url: string,
-    method: string,
+    attempt: Attempt,
     extra?: { headers?: Record<string, string>; body?: string },
   ): Promise<FetchResponseLike> {
-    const { fetch, timeoutMs } = this.config;
+    const { fetch, timeoutMs, hooks } = this.config;
     const controller = new AbortController();
-    const timer =
-      timeoutMs > 0 ? setTimeout(() => controller.abort(), timeoutMs) : undefined;
+    const timer = timeoutMs > 0 ? setTimeout(() => controller.abort(), timeoutMs) : undefined;
+
+    // клиент запоминает url для хука попадания в кэш: это происходит до первого await
+    this.sentUrl = attempt.url;
+    callHook(hooks.onRequest, {
+      method: attempt.method,
+      url: attempt.url,
+      attempt: attempt.attempt,
+    });
 
     try {
-      return await fetch(url, {
-        method,
+      const response = await fetch(attempt.url, {
+        method: attempt.method,
         headers: { accept: 'application/json', ...extra?.headers },
         ...(extra?.body === undefined ? {} : { body: extra.body }),
         signal: controller.signal,
       });
+
+      callHook(hooks.onResponse, {
+        method: attempt.method,
+        url: attempt.url,
+        attempt: attempt.attempt,
+        status: response.status,
+        durationMs: Date.now() - attempt.startedAt,
+        cached: false,
+      });
+      return response;
     } catch (error) {
       // таймаут выглядит как AbortError — отличаем его от обрыва сети
-      if (controller.signal.aborted) {
-        throw createApiError(0, url, '', `Request timed out after ${timeoutMs} ms`);
-      }
-      throw new InfobusError(`Network request to ${url} failed`, { cause: error });
+      const failure = controller.signal.aborted
+        ? createApiError(0, attempt.url, '', `Request timed out after ${timeoutMs} ms`)
+        : new InfobusError(`Network request to ${attempt.url} failed`, { cause: error });
+
+      this.notifyError(attempt, failure);
+      throw failure;
     } finally {
       if (timer !== undefined) {
         clearTimeout(timer);
       }
     }
   }
+
+  /** Читает тело ответа; отказ чтения — `InfobusParseError` и событие `onError`. */
+  private async readBody(attempt: Attempt, response: FetchResponseLike): Promise<string> {
+    try {
+      return await response.text();
+    } catch (error) {
+      const failure = new InfobusParseError('Failed to read response body', { cause: error });
+      this.notifyError(attempt, failure);
+      throw failure;
+    }
+  }
+
+  /** Отдаёт ошибку хуку `onError` — ровно перед тем, как её выбросить. */
+  private notifyError(attempt: Attempt, error: unknown): void {
+    callHook(this.config.hooks.onError, {
+      method: attempt.method,
+      url: attempt.url,
+      attempt: attempt.attempt,
+      durationMs: Date.now() - attempt.startedAt,
+      error,
+    });
+  }
+}
+
+/** Что известно про одну попытку: без этого хукам нечего рассказать. */
+interface Attempt {
+  method: string;
+  url: string;
+  attempt: number;
+  /** Момент старта попытки — от него считается `durationMs`. */
+  startedAt: number;
 }
 
 /**
@@ -342,10 +521,29 @@ function defaultFetch(): FetchLike {
   return native as unknown as FetchLike;
 }
 
-async function readBody(response: FetchResponseLike): Promise<string> {
-  try {
-    return await response.text();
-  } catch (error) {
-    throw new InfobusParseError('Failed to read response body', { cause: error });
+/**
+ * Зовёт хук и глотает всё, что из него вылетело.
+ *
+ * Хуки — телеметрия, а не часть контракта запроса: упавший логгер не должен
+ * ронять вызов и не должен подменять его ошибку. Асинхронный хук клиент не
+ * ждёт, но его промис гасит: иначе отказ всплыл бы unhandled rejection и убил
+ * процесс в Node.
+ */
+function callHook<Info>(hook: ((info: Info) => void) | undefined, info: Info): void {
+  if (hook === undefined) {
+    return;
   }
+
+  try {
+    const result = hook(info) as unknown;
+    if (isPromiseLike(result)) {
+      result.then(undefined, () => undefined);
+    }
+  } catch {
+    // молча: телеметрия не имеет права ломать запрос
+  }
+}
+
+function isPromiseLike(value: unknown): value is PromiseLike<unknown> {
+  return typeof (value as { then?: unknown } | null | undefined)?.then === 'function';
 }

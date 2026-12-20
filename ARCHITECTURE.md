@@ -6,7 +6,7 @@
 ## Слои
 
 ```
-src/core.ts     транспорт: URL, fetch, таймауты, JSON, ошибки
+src/core.ts     транспорт: URL, fetch, таймауты, JSON, ошибки, хуки
 src/api/*.ts    домены: одна функция = один эндпоинт, первым аргументом HttpCore
 src/cache.ts    TTL-кэш и политика: какие методы кэшировать, какие нет
 src/retry.ts    политика повторов: backoff, jitter, Retry-After, отмена

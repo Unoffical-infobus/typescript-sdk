@@ -46,7 +46,7 @@ export class InfobusClient {
   readonly core: HttpCore;
 
   /** `null`, когда кэш выключен: тогда вызовы идут мимо него. */
-  private readonly responseCache: TtlCache<unknown> | null;
+  private readonly responseCache: TtlCache<CachedResponse> | null;
   /** Методы, которые реально кэшируются: пересечение конфига с политикой. */
   private readonly cacheMethods: ReadonlySet<string>;
 
@@ -56,7 +56,7 @@ export class InfobusClient {
     this.responseCache =
       cache === undefined || cache === false
         ? null
-        : createCache<unknown>({ ttlMs: cache.ttlMs, maxEntries: cache.maxEntries });
+        : createCache<CachedResponse>({ ttlMs: cache.ttlMs, maxEntries: cache.maxEntries });
     this.cacheMethods = resolveCacheMethods(cache === false ? [] : cache?.methods);
   }
 
@@ -418,17 +418,28 @@ export class InfobusClient {
     const key = cacheKey(method, args);
     const hit = cache.get(key);
     if (hit !== undefined) {
-      return Promise.resolve(hit as T);
+      // в сеть не ходили: хуку достаётся URL того запроса, который сюда пришёл
+      this.core.reportCacheHit('GET', hit.url);
+      return Promise.resolve(hit.value as T);
     }
 
     const pending = load();
+    // загрузчик собрал URL синхронно, до первого await: кладём его рядом со
+    // значением, иначе попадание в кэш не сможет назвать адрес запроса
+    const url = this.core.lastUrl() ?? this.core.config.baseUrl;
     // ошибку не запоминаем: вторая ветка нужна, чтобы не всплыл unhandled rejection
     void pending.then(
-      (value) => cache.set(key, value),
+      (value) => cache.set(key, { value, url }),
       () => undefined,
     );
     return pending;
   }
+}
+
+/** Запись кэша: значение и URL, за которым ходили в сеть. */
+interface CachedResponse {
+  value: unknown;
+  url: string;
 }
 
 /**
