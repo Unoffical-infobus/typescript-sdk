@@ -149,7 +149,7 @@ Everything below is observed behavior of the real service, not our choices:
 - **Route stops come in two directions in one array** with a continuous `sequenceNumber`; the same stop appears twice with the same `id` at ring-shaped routes — those are the directions, not duplicates.
 - **`stationId` is unique within a city only.** The stable key is `{cityId}/{stationId}`.
 - **`routes` responses are hundreds of KB** because each route embeds its full polyline. Fetch once per session and keep in memory; live positions are `busses()`, not `routes()`.
-- No authentication anywhere; no cache and no retries in the client — add your own if you need them.
+- No authentication anywhere; no retries in the client, and the response cache is opt-in only ([docs/cache.md](docs/cache.md)).
 
 ## Optional runtime contracts
 
@@ -170,6 +170,21 @@ await client.routeAmount(6); // PostconditionViolationError if the body is not a
 ```
 
 Modes: `strict` (the default — throws), `warn` and `audit` (report to `onViolation` and continue), `off`/`silent` (predicates are not evaluated at all). `only` and `skip` pick the methods to wrap. The full invariant table, the performance cost and the limits are in [docs/contracts.md](docs/contracts.md).
+
+## Optional response cache
+
+Reference data (`countries`, `cities`, `allCities`, `city`, `routes`, `stationCatalog`, `messages`, `messagesParsed`) can be cached in memory. It is off by default; enabling it moves nothing but those methods:
+
+```ts
+const client = new InfobusClient({ cache: { ttlMs: 10 * 60_000, maxEntries: 50 } });
+
+await client.routes(6); // network
+await client.routes(6); // cached, no request
+client.cacheStats();    // { size: 1 }
+client.clearCache();
+```
+
+Defaults: 10 minutes TTL, 100 entries, LRU eviction. Live data — `busses`, `prediction`, `routesAtStation`, `busAmounts`, `routeAmount`, `findPath`, `closedRoads`, `transportTypes` — is never cached, even if listed in `methods`: a stale bus position looks like a working tracker that lies. The cache lives on the client instance, keeps values by reference (do not mutate responses) and does not remember failures. Full guide: [docs/cache.md](docs/cache.md).
 
 ## Compatibility
 
