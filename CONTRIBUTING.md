@@ -25,8 +25,9 @@
 4. **Тесты** — `tests/<area>.test.ts` на `vitest`, транспорт из
    `tests/helpers/mockFetch.ts` (`captureFetch`, `jsonResponse`, `textResponse`).
    В юнит-тестах сети нет вообще. Ассерты — на URL, query, поля и ошибки.
-5. **Методы клиента** дописывает интеграционный агент: `src/client.ts`
-   переэкспортирует ваши функции, сам модуль его не импортирует.
+5. **Метод клиента** — `src/client.ts`: один метод на эндпоинт, JSDoc и ровно
+   один вызов функции домена в теле. Зависимость идёт в одну сторону: фасад
+   импортирует модуль домена, модуль про фасад не знает.
 
 ## Правила
 
@@ -66,10 +67,16 @@ npm run typecheck && npm test && npm run build
 Коммиты — Conventional Commits, subject ≤50 символов, один коммит = одно
 логическое изменение. `git push` делает мейнтейнер.
 
-## Владение файлами
+## Что меняется вместе
 
-`package.json`, `tsconfig.json`, `tsup.config.ts`, `vitest.config.ts`,
-`eslint.config.js`, `src/core.ts`, `src/errors.ts`, `src/client.ts`,
-`src/index.ts`, `src/types/index.ts`, `tests/helpers/mockFetch.ts` — фундамент.
-Менять их в рамках доменной задачи не нужно: если чего-то не хватает, это
-повод для отдельного коммита в фундамент, а не для правки «по пути».
+Добавление эндпоинта — это один набор файлов: `src/types/<area>.ts`, строка
+ре-экспорта в `src/types/index.ts`, `src/api/<area>.ts`, метод в
+`src/client.ts`, `tests/<area>.test.ts` и строка в таблице эндпоинтов
+[ARCHITECTURE.md](./ARCHITECTURE.md). Если что-то из списка забыть, это видно
+сразу: тип не экспортируется, метод не вызывается, путь не попадает в
+`scripts/drift-check.mjs`.
+
+Общие файлы — `package.json`, `tsconfig.json`, `tsup.config.ts`,
+`vitest.config.ts`, `eslint.config.js`, `src/core.ts`, `src/errors.ts` — меняйте
+отдельным коммитом и с объяснением зачем: на них стоят все домены, и правка
+«по пути» задевает чужие эндпоинты.
