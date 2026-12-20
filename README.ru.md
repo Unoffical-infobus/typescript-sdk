@@ -151,11 +151,38 @@ try {
 - **Ответ `routes` весит сотни КБ**, потому что в каждом маршруте лежит вся нитка геометрии. Берите один раз на сессию и держите в памяти; живое положение бортов — это `busses()`, а не `routes()`.
 - Аутентификации нет нигде; кэша и ретраев в клиенте нет — если нужны, добавляйте сами.
 
+## Опциональные runtime-контракты
+
+Клиент доверяет серверу: типы описывают форму ответа, но не проверяют её. Если
+нужно падать на кривом аргументе или неожиданном теле, оберните клиент в
+`withContracts`. Это отдельная точка входа, которая опирается на необязательный
+peer [`@bejiihiu/design-contracts`](https://github.com/bejiihiu/node-contracts),
+поэтому ядро остаётся без зависимостей:
+
+```bash
+npm i @bejiihiu/design-contracts
+```
+
+```ts
+import { InfobusClient } from "infobus-kz";
+import { withContracts } from "infobus-kz/contracts";
+
+const client = withContracts(new InfobusClient(), { mode: "strict" });
+
+client.prediction(-1, 472);  // PreconditionViolationError, запрос не ушёл
+await client.routeAmount(6); // PostconditionViolationError, если в теле не число
+```
+
+Режимы: `strict` (по умолчанию — бросает), `warn` и `audit` (зовут `onViolation`
+и продолжают), `off`/`silent` (предикаты не выполняются вовсе). `only` и `skip`
+выбирают, какие методы оборачивать. Полная таблица инвариантов, стоимость
+проверок и ограничения — в [docs/contracts.md](docs/contracts.md).
+
 ## Совместимость
 
 - Node.js ≥ 18 (глобальный `fetch`), плюс любой рантайм с fetch-подобной глобальной функцией или инъекцией `fetch`.
 - Сборки ESM и CommonJS с TypeScript-декларациями (`dist/index.js`, `dist/index.cjs`, `.d.ts` / `.d.cts`).
-- Ноль рантайм-зависимостей.
+- Ноль рантайм-зависимостей. Исключение — `infobus-kz/contracts`: ему нужен явно установленный необязательный peer.
 - `fetch` инжектируется через `config.fetch` — для тестов, воркеров и прокси.
 
 ## Разработка

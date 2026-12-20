@@ -151,11 +151,31 @@ Everything below is observed behavior of the real service, not our choices:
 - **`routes` responses are hundreds of KB** because each route embeds its full polyline. Fetch once per session and keep in memory; live positions are `busses()`, not `routes()`.
 - No authentication anywhere; no cache and no retries in the client — add your own if you need them.
 
+## Optional runtime contracts
+
+The client trusts the server: types describe the shape of a response, they do not enforce it. If you want a call to fail on a broken argument or an unexpected body, wrap the client with `withContracts`. It is a separate entry point backed by the optional peer [`@bejiihiu/design-contracts`](https://github.com/bejiihiu/node-contracts), so the core stays dependency-free:
+
+```bash
+npm i @bejiihiu/design-contracts
+```
+
+```ts
+import { InfobusClient } from "infobus-kz";
+import { withContracts } from "infobus-kz/contracts";
+
+const client = withContracts(new InfobusClient(), { mode: "strict" });
+
+client.prediction(-1, 472);  // PreconditionViolationError, no request made
+await client.routeAmount(6); // PostconditionViolationError if the body is not a number
+```
+
+Modes: `strict` (the default — throws), `warn` and `audit` (report to `onViolation` and continue), `off`/`silent` (predicates are not evaluated at all). `only` and `skip` pick the methods to wrap. The full invariant table, the performance cost and the limits are in [docs/contracts.md](docs/contracts.md).
+
 ## Compatibility
 
 - Node.js ≥ 18 (global `fetch`), plus any runtime with a fetch-like global or an injected `fetch`.
 - ESM and CommonJS builds with TypeScript declarations (`dist/index.js`, `dist/index.cjs`, `.d.ts` / `.d.cts`).
-- Zero runtime dependencies.
+- Zero runtime dependencies. `infobus-kz/contracts` is the one exception and it needs an explicitly installed optional peer.
 - `fetch` is injectable via `config.fetch` — for tests, workers and proxies.
 
 ## Development
