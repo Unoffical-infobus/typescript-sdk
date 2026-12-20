@@ -66,6 +66,8 @@
   },
   "scripts": {
     "build": "tsup",
+    "size": "node scripts/size.mjs",
+    "size:json": "node scripts/size.mjs --json",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:types": "vitest --typecheck --run",

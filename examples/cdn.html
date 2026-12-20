@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>infobus-kz из CDN</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+      }
+      body {
+        margin: 0 auto;
+        max-width: 40rem;
+        padding: 2.5rem 1.5rem;
+        font: 16px/1.6 system-ui, -apple-system, 'Segoe UI', sans-serif;
+      }
+      h1 {
+        margin: 0 0 0.5rem;
+        font-size: 1.4rem;
+      }
+      p {
+        margin: 0 0 1.5rem;
+      }
+      code {
+        font-family: ui-monospace, 'Cascadia Mono', monospace;
+        font-size: 0.9em;
+      }
+      dl {
+        display: grid;
+        grid-template-columns: max-content 1fr;
+        gap: 0.4rem 1rem;
+        margin: 0 0 1.5rem;
+        font-size: 0.9rem;
+      }
+      dt {
+        opacity: 0.6;
+      }
+      dd {
+        margin: 0;
+        overflow-wrap: anywhere;
+      }
+      pre {
+        margin: 0;
+        padding: 1rem;
+        border-radius: 0.5rem;
+        background: color-mix(in srgb, currentColor 8%, transparent);
+        font-size: 0.85rem;
+        white-space: pre-wrap;
+      }
+      .bad {
+        color: #b3261e;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>infobus-kz из CDN</h1>
+    <p>
+      Страница без сборки и без зависимостей: модуль приходит с CDN, дальше один вызов
+      <code>new InfobusClient().routeAmount(6)</code> — сколько маршрутов у Семея.
+    </p>
+
+    <dl>
+      <dt>источник</dt>
+      <dd id="source">—</dd>
+      <dt>статус</dt>
+      <dd id="status">загружаю модуль…</dd>
+    </dl>
+
+    <pre id="out">…</pre>
+
+    <script type="module">
+      // Откуда берём модуль. Порядок не случайный: сначала то, что должен
+      // использовать обычный человек, потом запасные пути для нас.
+      //
+      //   1. npm через esm.sh — как будет после публикации пакета.
+      //   2. gh-источник на esm.sh — основной вариант до публикации в npm:
+      //      esm.sh читает package.json из репозитория и собирает бандл сам,
+      //      регистрация в npm не нужна.
+      //   3. локальная сборка — то, что работает прямо сейчас (см. ниже).
+      //
+      // Состояние на 2026-12-20, проверено curl -I:
+      //
+      //   https://esm.sh/infobus-kz@0.1.0                    404 version 0.1.0 of 'infobus-kz' not found
+      //   https://esm.sh/gh/Unoffical-infobus/typescript-sdk  404 could not resolve build entry
+      //
+      // Первое — пакет ещё не в npm. Второе — esm.sh находит package.json, но
+      // не находит dist/index.js: dist лежит в .gitignore и в репозиторий не
+      // попадает. То есть gh-источник заработает, как только собранный dist
+      // окажется в репозитории; пока его нет, честный рабочий вариант —
+      // локальная сборка. Публикация в npm убирает вопрос совсем: тогда живёт
+      // первый адрес.
+      const SOURCES = [
+        { url: 'https://esm.sh/infobus-kz@0.1.0', label: 'npm: infobus-kz@0.1.0' },
+        {
+          url: 'https://esm.sh/gh/Unoffical-infobus/typescript-sdk',
+          label: 'GitHub: Unoffical-infobus/typescript-sdk',
+        },
+        { url: '../dist/index.js', label: 'локальная сборка: dist/index.js' },
+      ];
+
+      const $ = (id) => document.getElementById(id);
+
+      /** Пробует источники по порядку, возвращает первый, который отдал модуль. */
+      async function loadSdk() {
+        const failures = [];
+        for (const source of SOURCES) {
+          try {
+            return { sdk: await import(source.url), source };
+          } catch (error) {
+            failures.push(`${source.label} — ${error.message}`);
+          }
+        }
+        throw new Error(failures.join('\n'));
+      }
+
+      try {
+        const { sdk, source } = await loadSdk();
+        $('source').textContent = source.label;
+        $('status').textContent = 'модуль загружен';
+
+        const amount = await new sdk.InfobusClient().routeAmount(6);
+        $('out').textContent =
+          `routeAmount(6) → ${amount}\n` +
+          (amount === 0 ? 'сейчас на маршрутах Семея нет машин' : `маршрутов в Семее: ${amount}`);
+      } catch (error) {
+        $('status').textContent = 'модуль не загрузился';
+        $('status').className = 'bad';
+        $('out').textContent = [
+          'Ни один источник не ответил:',
+          '',
+          error.message,
+          '',
+          'Что проверить:',
+          '1. Страницу нужно открывать по http, а не как файл: из file:// браузер',
+          '   модули не грузит. Из корня репозитория достаточно любого статического',
+          '   сервера, например python -m http.server, и адреса',
+          '   http://localhost:8000/examples/cdn.html',
+          '2. Локальная сборка: npm ci && npm run build — без dist третий источник',
+          '   тоже не ответит.',
+          '3. CDN: до публикации пакета в npm оба адреса выше отвечают 404.',
+        ].join('\n');
+      }
+    </script>
+  </body>
+</html>
