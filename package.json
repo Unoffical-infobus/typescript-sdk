@@ -75,7 +75,7 @@
     "bench": "node bench/run.mjs",
     "lint": "eslint .",
     "format": "prettier --write .",
-    "docs": "typedoc src/index.ts --out typedoc",
+    "docs": "typedoc",
     "prepublishOnly": "npm run build"
   },
   "devDependencies": {
