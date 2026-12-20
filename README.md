@@ -10,7 +10,7 @@ Typed client for the public API of [infobus.kz](https://infobus.kz) — live tra
 [![npm version](https://img.shields.io/npm/v/infobus-kz)](https://www.npmjs.com/package/infobus-kz)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
-The client is a thin wrapper over 18 endpoints: no cache, no retries, no field renaming — what the server returns is what you get. Types are written from reverse-engineered live responses; every endpoint is covered by tests against recorded fixtures.
+The client is a thin wrapper over 18 endpoints: what the server returns is what you get. Caching and retries are opt-in and off by default; fields are never renamed. Types are written from reverse-engineered live responses; every endpoint is covered by tests against recorded fixtures.
 
 ## Install
 
@@ -149,7 +149,7 @@ Everything below is observed behavior of the real service, not our choices:
 - **Route stops come in two directions in one array** with a continuous `sequenceNumber`; the same stop appears twice with the same `id` at ring-shaped routes — those are the directions, not duplicates.
 - **`stationId` is unique within a city only.** The stable key is `{cityId}/{stationId}`.
 - **`routes` responses are hundreds of KB** because each route embeds its full polyline. Fetch once per session and keep in memory; live positions are `busses()`, not `routes()`.
-- No authentication anywhere; no retries in the client, and the response cache is opt-in only ([docs/cache.md](docs/cache.md)).
+- No authentication anywhere; retries and the response cache are opt-in and off by default ([docs/retry.md](docs/retry.md), [docs/cache.md](docs/cache.md)).
 
 ## Optional runtime contracts
 
@@ -185,6 +185,18 @@ client.clearCache();
 ```
 
 Defaults: 10 minutes TTL, 100 entries, LRU eviction. Live data — `busses`, `prediction`, `routesAtStation`, `busAmounts`, `routeAmount`, `findPath`, `closedRoads`, `transportTypes` — is never cached, even if listed in `methods`: a stale bus position looks like a working tracker that lies. The cache lives on the client instance, keeps values by reference (do not mutate responses) and does not remember failures. Full guide: [docs/cache.md](docs/cache.md).
+
+## Optional retries
+
+GET requests can be retried with exponential backoff and jitter. It is off by default:
+
+```ts
+const client = new InfobusClient({ retry: { retries: 2 } });
+
+await client.routes(6); // 503 → one more try, then another
+```
+
+Only `get`/`getText` methods retry. A retry happens on `429`, `5xx`, `status: 0` (timeout) and on a dropped connection; never on `400`/`401`/`403`/`404` and never on a body that is not JSON. A server `Retry-After` is honoured, and `POST /statistic/add` (`sendRouteView`, `sendStationView`) is not retried at all: it is not idempotent. Defaults: 200 ms base delay, ×2 growth, 5 s cap, `equal` jitter. Retries run inside the cache loader, so only a successful response is cached. Full guide: [docs/retry.md](docs/retry.md).
 
 ## Compatibility
 
