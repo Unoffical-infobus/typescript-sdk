@@ -22,6 +22,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { getAllCities, getCities, getCity, getCountries } from '../src/api/geo';
+import { getMessages } from '../src/api/i18n';
 import { findPath } from '../src/api/path';
 import { getPrediction } from '../src/api/prediction';
 import { getRoutes } from '../src/api/routes';
@@ -419,7 +420,7 @@ describeLive('live api: Семей', () => {
   it(
     'getMessages: бандл ru — 38 ключей с раскодированными \\uXXXX',
     async () => {
-      const messages = await paced(() => readBundle(core, 'ru'));
+      const messages = await paced(() => getMessages(core, 'ru'));
       const props = parseProperties(messages);
 
       expect(Object.keys(props)).toHaveLength(38);
@@ -433,7 +434,7 @@ describeLive('live api: Семей', () => {
   it(
     'getMessages: бандл en — те же 38 ключей без эскейпов',
     async () => {
-      const messages = await paced(() => readBundle(core, 'en'));
+      const messages = await paced(() => getMessages(core, 'en'));
       const props = parseProperties(messages);
 
       expect(Object.keys(props)).toHaveLength(38);
@@ -505,24 +506,4 @@ function expectPrediction(prediction: Prediction): void {
   expect(prediction.generatedTime).toBeGreaterThan(1_600_000_000_000);
   expect(prediction.generatedTime).toBeLessThan(Date.now() + 60_000);
   expect(prediction.messageTime).toBeGreaterThan(1_600_000_000_000);
-}
-
-/**
- * Текст языкового бандла.
- *
- * `getMessages` в SDK пока нет: `HttpCore.get` разбирает тело как JSON, а бандл
- * приходит `application/octet-stream` и не JSON. Поэтому берём готовый URL из
- * `core.url()` и читаем текст как есть — проверяется реальный хост и разбор
- * `parseProperties`, а не выдуманный контракт. Когда модуль i18n появится,
- * здесь останется один вызов `getMessages(core, lang)`.
- */
-async function readBundle(http: HttpCore, lang: 'ru' | 'en'): Promise<string> {
-  const url = http.url(`/bundle/Messages_${lang}.properties`);
-  const response = await fetch(url, { headers: { accept: 'text/plain' } });
-  const body = await response.text();
-
-  if (!response.ok) {
-    throw new InfobusApiError({ status: response.status, url, body });
-  }
-  return body;
 }
