@@ -28,6 +28,7 @@ import {
 import type {
   CacheConfig,
   CityDetail,
+  ErrorHookInfo,
   FetchLike,
   InfobusConfig,
   InfobusError,
@@ -36,6 +37,9 @@ import type {
   LocationPoint,
   PathOption,
   Prediction,
+  RequestHookInfo,
+  RequestHooks,
+  ResponseHookInfo,
   RetryConfig,
   RetryJitter,
   RetryPolicy,
@@ -294,5 +298,40 @@ describe('контракты', () => {
 
     // @ts-expect-error режимы: strict, warn, silent, audit, off
     withContracts(client, { mode: 'nope' });
+  });
+});
+
+describe('хуки запроса', () => {
+  test('конфиг хуков принимается в InfobusConfig', () => {
+    const config: InfobusConfig = {
+      hooks: {
+        onRequest: ({ method, url, attempt }) => {
+          expectTypeOf(method).toEqualTypeOf<string>();
+          expectTypeOf(url).toEqualTypeOf<string>();
+          expectTypeOf(attempt).toEqualTypeOf<number>();
+        },
+        onResponse: ({ status, durationMs, cached }) => {
+          expectTypeOf(status).toEqualTypeOf<number>();
+          expectTypeOf(durationMs).toEqualTypeOf<number>();
+          expectTypeOf(cached).toEqualTypeOf<boolean>();
+        },
+        onError: ({ error, durationMs }) => {
+          expectTypeOf(error).toEqualTypeOf<unknown>();
+          expectTypeOf(durationMs).toEqualTypeOf<number>();
+        },
+      },
+    };
+
+    expectTypeOf(config.hooks).toEqualTypeOf<RequestHooks | undefined>();
+    expectTypeOf(new InfobusClient(config)).toEqualTypeOf<InfobusClient>();
+  });
+
+  test('события несут общий набор полей', () => {
+    expectTypeOf<ResponseHookInfo>().toExtend<RequestHookInfo>();
+    expectTypeOf<ErrorHookInfo>().toExtend<RequestHookInfo>();
+
+    // @ts-expect-error номер попытки считает клиент, подставить свой нельзя
+    const hooks: RequestHooks = { onRequest: ({ attempt: _attempt }: { attempt: string }) => {} };
+    expectTypeOf(hooks).toEqualTypeOf<RequestHooks>();
   });
 });
