@@ -1,0 +1,32 @@
+name: Live smoke
+
+on:
+  schedule:
+    # раз в день, 03:17 UTC — сдвиг от часа, чтобы не толкаться с чужими джобами
+    - cron: '17 3 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: live-smoke
+  cancel-in-progress: false
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci
+      - run: npm run build
+
+      # публичный API, никаких секретов
+      - run: node scripts/live-smoke.mjs
